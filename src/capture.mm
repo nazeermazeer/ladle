@@ -16,6 +16,18 @@ void run() {
 
                 SCDisplay *display = content.displays.firstObject;
                 SCContentFilter *filter = [[SCContentFilter alloc] initWithDisplay:display excludingWindows:@[]];
+
+                SCStreamConfiguration *config = [[SCStreamConfiguration alloc] init];
+                
+                config.width = display.width * 2;
+                config.height = display.height * 2;
+                config.pixelFormat = kCVPixelFormatType_32BGRA;
+                config.showsCursor = YES;
+                config.queueDepth = 5;
+                config.capturesAudio = YES;
+                config.captureMicrophone = NO;
+                config.sampleRate = 48000;
+                config.channelCount = 2;
             }
         ];
     }
