@@ -3,8 +3,9 @@
 #ifdef __OBJC__
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 
-@interface Capture : NSObject
+@interface Capture : NSObject <SCStreamDelegate, SCStreamOutput>
 -(void)run; 
+@property (nonatomic, strong) SCStream *stream;
 @end
 
 #else

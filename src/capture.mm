@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#include <cstddef>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 
 #include "capture.h"
@@ -20,7 +21,7 @@
                 SCContentFilter *filter = [[SCContentFilter alloc] initWithDisplay:display excludingWindows:@[]];
 
                 SCStreamConfiguration *config = [[SCStreamConfiguration alloc] init];
-                
+
                 config.width = display.width * 2;
                 config.height = display.height * 2;
                 config.pixelFormat = kCVPixelFormatType_32BGRA;
@@ -30,6 +31,9 @@
                 config.captureMicrophone = NO;
                 config.sampleRate = 48000;
                 config.channelCount = 2;
+
+                NSError *err = nil;
+                self.stream = [[SCStream alloc] initWithFilter:filter configuration:config delegate:self];
             }
         ];
     }
