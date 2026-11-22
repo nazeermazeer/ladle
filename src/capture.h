@@ -6,6 +6,7 @@
 @interface Capture : NSObject <SCStreamDelegate, SCStreamOutput>
 -(void)run; 
 @property (nonatomic, strong) SCStream *stream;
+@property (nonatomic, strong) dispatch_queue_t queue;
 @end
 
 #else

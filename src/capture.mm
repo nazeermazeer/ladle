@@ -34,6 +34,9 @@
 
                 NSError *err = nil;
                 self.stream = [[SCStream alloc] initWithFilter:filter configuration:config delegate:self];
+
+                [self.stream addStreamOutput:self type:SCStreamOutputTypeScreen sampleHandlerQueue:self.queue error:&err];
+                [self.stream addStreamOutput:self type:SCStreamOutputTypeAudio sampleHandlerQueue:self.queue error:&err];
             }
         ];
     }
