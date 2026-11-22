@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(MyFFmpegProject CXX)
+project(ladle LANGUAGES CXX OBJCXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
