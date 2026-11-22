@@ -1,4 +1,3 @@
-#include "capture.h"
 #include <iostream>
 #include <unistd.h>
 #include <Carbon/Carbon.h>
@@ -10,6 +9,8 @@ extern "C" {
 #include <libswscale/swscale.h>
 #include <libavutil/opt.h>
 }
+
+#include "capture.h"
 
 std::string ffmpeg_error_string(int errnum) {
     char errbuf[AV_ERROR_MAX_STRING_SIZE] = {0};

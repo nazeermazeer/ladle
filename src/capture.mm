@@ -3,7 +3,9 @@
 
 #include "capture.h"
 
-void run() {
+@implementation Capture;
+
+-(void)run {
     if (@available(macOS 12.3, *)) {
         [SCShareableContent 
             getShareableContentExcludingDesktopWindows:YES
@@ -31,4 +33,11 @@ void run() {
             }
         ];
     }
+}
+
+@end
+
+void run() {
+    Capture *capture = [[Capture alloc] init];
+    [capture run];
 }
