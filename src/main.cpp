@@ -1,3 +1,4 @@
+#include "capture.h"
 #include <iostream>
 #include <unistd.h>
 #include <Carbon/Carbon.h>
@@ -20,6 +21,8 @@ int main() {
     avdevice_register_all();
     bool quit = false;
     int ret;
+
+    run();
 
     const AVInputFormat* in_format = av_find_input_format("avfoundation");
     if (!in_format) {

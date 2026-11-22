@@ -1,12 +1,9 @@
 #import <Foundation/Foundation.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 
-@interface Capture : NSObject
-@end
+#include "capture.h"
 
-@implementation Capture
-
--(void)run {
+void run() {
     if (@available(macOS 12.3, *)) {
         [SCShareableContent 
             getShareableContentExcludingDesktopWindows:YES
@@ -27,6 +24,4 @@
             }
         ];
     }
-};
-
-@end
+}
