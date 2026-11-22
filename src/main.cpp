@@ -233,7 +233,7 @@ int main() {
         return -1;
     }
 
-    ret = avio_open(&format_out_context->pb, "out.mp4", AVIO_FLAG_WRITE);
+    ret = avio_open(&format_out_context->pb, "output.mp4", AVIO_FLAG_WRITE);
     if (ret < 0) {
         avformat_free_context(format_in_context);
         avformat_free_context(format_out_context);

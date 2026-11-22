@@ -8,19 +8,14 @@ void run() {
         [SCShareableContent 
             getShareableContentExcludingDesktopWindows:YES
             onScreenWindowsOnly:YES
-            completionHandler:^(SCShareableContent * _Nullable shareableContent, NSError * _Nullable error) {
+            completionHandler:^(SCShareableContent * _Nullable content, NSError * _Nullable error) {
                 if (error) {
                     NSLog(@"Failed to get shareable content: %@", error.localizedDescription);
                     return;
                 }
-                
-                for (SCWindow *window in shareableContent.windows) {
-                    NSLog(@"Window ID: %u | Title: %@ | App: %@ | Frame: %@",
-                        window.windowID,
-                        window.title,
-                        window.owningApplication.applicationName,
-                        NSStringFromRect(window.frame));
-                }
+
+                SCDisplay *display = content.displays.firstObject;
+                SCContentFilter *filter = [[SCContentFilter alloc] initWithDisplay:display excludingWindows:@[]];
             }
         ];
     }
