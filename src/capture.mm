@@ -1,8 +1,32 @@
 #import <Foundation/Foundation.h>
+#import <ScreenCaptureKit/ScreenCaptureKit.h>
 
-int main(int argc, const char * argv[]) {
-    @autoreleasepool {
-        NSLog(@"hello world!");
+@interface Capture : NSObject
+@end
+
+@implementation Capture
+
+-(void)run {
+    if (@available(macOS 12.3, *)) {
+        [SCShareableContent 
+            getShareableContentExcludingDesktopWindows:YES
+            onScreenWindowsOnly:YES
+            completionHandler:^(SCShareableContent * _Nullable shareableContent, NSError * _Nullable error) {
+                if (error) {
+                    NSLog(@"Failed to get shareable content: %@", error.localizedDescription);
+                    return;
+                }
+                
+                for (SCWindow *window in shareableContent.windows) {
+                    NSLog(@"Window ID: %u | Title: %@ | App: %@ | Frame: %@",
+                        window.windowID,
+                        window.title,
+                        window.owningApplication.applicationName,
+                        NSStringFromRect(window.frame));
+                }
+            }
+        ];
     }
-    return 0;
-}
+};
+
+@end
