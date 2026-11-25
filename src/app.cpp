@@ -15,7 +15,7 @@ extern "C" {
 
 #include "capture.h"
 
-class Main {
+class App {
     private:
     AVPacket* in_packet;
     AVFormatContext* format_in_context;
@@ -41,7 +41,7 @@ class Main {
     
 
     public:
-    Main() {
+    App() {
         avdevice_register_all();
         bool quit = false;
         int ret;
@@ -442,7 +442,7 @@ class Main {
 
     }
 
-    ~Main() {
+    ~App() {
         avformat_close_input(&format_in_context);
         avformat_free_context(format_in_context);
         avformat_free_context(format_out_context);
@@ -455,14 +455,14 @@ class Main {
 };
 
 int main() {
-    Main main;
+    App app;
     while (true) {
         // macOS Virtual Key Code 12 = Q
         if (CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, 12)) {
-            main.finish();
+            app.finish();
             break;
         } else {
-            main.capture();
+            app.capture();
         }
     }
     return 0;

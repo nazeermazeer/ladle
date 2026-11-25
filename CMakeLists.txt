@@ -10,7 +10,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # 1. Locate the FFmpeg package via the vcpkg toolchain
 find_package(FFMPEG REQUIRED)
 
-add_executable(main src/main.cpp
+add_executable(main src/app.cpp
     src/capture.mm
     src/capture.h)
 
