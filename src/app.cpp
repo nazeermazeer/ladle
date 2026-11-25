@@ -74,215 +74,215 @@ App::App() {
     }
 
     
-    format_in_context = nullptr;
-    ret = avformat_open_input(&format_in_context, "4", in_format, &options);
+    pimpl->format_in_context = nullptr;
+    ret = avformat_open_input(&pimpl->format_in_context, "4", in_format, &options);
     if (ret < 0) {
         av_dict_free(&options);
-        avformat_free_context(format_in_context);
+        avformat_free_context(pimpl->format_in_context);
         throw std::runtime_error("opening in device failed; " + ffmpeg_error_string(ret));
     }
     av_dict_free(&options);
 
-    ret = avformat_find_stream_info(format_in_context, &options);
+    ret = avformat_find_stream_info(pimpl->format_in_context, &options);
     if (ret < 0) {
-        avformat_free_context(format_in_context);
+        avformat_free_context(pimpl->format_in_context);
         throw std::runtime_error("could not read stream info");
     }
-    av_dump_format(format_in_context, 0, "4", 0);
+    av_dump_format(pimpl->format_in_context, 0, "4", 0);
 
     char cwd[PATH_MAX];
     if (getcwd(cwd, sizeof(cwd))) {
         std::cout << "writing video to directory; " << cwd << "\n";
     }
 
-    format_out_context = nullptr;    
-    ret = avformat_alloc_output_context2(&format_out_context, NULL, NULL, "out.mp4");
+    pimpl->format_out_context = nullptr;    
+    ret = avformat_alloc_output_context2(&pimpl->format_out_context, NULL, NULL, "out.mp4");
     if (ret < 0) {
         av_dict_free(&options);
-        avformat_free_context(format_in_context);
-        avformat_free_context(format_out_context);
+        avformat_free_context(pimpl->format_in_context);
+        avformat_free_context(pimpl->format_out_context);
         throw std::runtime_error("opening out device failed; " + ffmpeg_error_string(ret));
     }
 
-    in_video_stream_idx = av_find_best_stream(format_in_context, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
-    if (in_video_stream_idx < 0) {
-        avformat_free_context(format_in_context);
-        avformat_free_context(format_out_context);
-        throw std::runtime_error("screen capture video stream could not be found; " + ffmpeg_error_string(in_video_stream_idx));
+    pimpl->in_video_stream_idx = av_find_best_stream(pimpl->format_in_context, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+    if (pimpl->in_video_stream_idx < 0) {
+        avformat_free_context(pimpl->format_in_context);
+        avformat_free_context(pimpl->format_out_context);
+        throw std::runtime_error("screen capture video stream could not be found; " + ffmpeg_error_string(pimpl->in_video_stream_idx));
     }
 
-    in_video_stream = format_in_context->streams[in_video_stream_idx];
-    if (!in_video_stream) {
-        avformat_free_context(format_in_context);
-        avformat_free_context(format_out_context);
+    pimpl->in_video_stream = pimpl->format_in_context->streams[pimpl->in_video_stream_idx];
+    if (!pimpl->in_video_stream) {
+        avformat_free_context(pimpl->format_in_context);
+        avformat_free_context(pimpl->format_out_context);
         throw std::runtime_error("in screen capture video stream could not be opened");
     }
 
-    out_video_stream = avformat_new_stream(format_out_context, nullptr);
-    if (!out_video_stream) {
-        avformat_free_context(format_in_context);
-        avformat_free_context(format_out_context);
+    pimpl->out_video_stream = avformat_new_stream(pimpl->format_out_context, nullptr);
+    if (!pimpl->out_video_stream) {
+        avformat_free_context(pimpl->format_in_context);
+        avformat_free_context(pimpl->format_out_context);
         throw std::runtime_error("out screen capture stream could not be opened");
     }
 
 
-    in_codec = avcodec_find_decoder(in_video_stream->codecpar->codec_id);
-    if (!in_codec) {
-        avformat_free_context(format_in_context);
-        avformat_free_context(format_out_context);
+    pimpl->in_codec = avcodec_find_decoder(pimpl->in_video_stream->codecpar->codec_id);
+    if (!pimpl->in_codec) {
+        avformat_free_context(pimpl->format_in_context);
+        avformat_free_context(pimpl->format_out_context);
         throw std::runtime_error("could not find in decoder");
     }
 
-    out_codec = avcodec_find_encoder_by_name("libx264");
-    if (!out_codec) {
-        avformat_free_context(format_in_context);
-        avformat_free_context(format_out_context);
+    pimpl->out_codec = avcodec_find_encoder_by_name("libx264");
+    if (!pimpl->out_codec) {
+        avformat_free_context(pimpl->format_in_context);
+        avformat_free_context(pimpl->format_out_context);
         throw std::runtime_error("could not find out decoder");
     }
 
-    in_codec_context = avcodec_alloc_context3(in_codec);
-    if (!in_codec_context) {
-        avformat_free_context(format_in_context);
-        avcodec_free_context(&in_codec_context);
-        avformat_free_context(format_out_context);
+    pimpl->in_codec_context = avcodec_alloc_context3(pimpl->in_codec);
+    if (!pimpl->in_codec_context) {
+        avformat_free_context(pimpl->format_in_context);
+        avcodec_free_context(&pimpl->in_codec_context);
+        avformat_free_context(pimpl->format_out_context);
         throw std::runtime_error("in codec retrieval failed");
     }
 
-    out_codec_context = avcodec_alloc_context3(out_codec);
-    if (!out_codec_context) {
-        avformat_free_context(format_in_context);
-        avcodec_free_context(&in_codec_context);
-        avformat_free_context(format_out_context);
-        avcodec_free_context(&out_codec_context);
+    pimpl->out_codec_context = avcodec_alloc_context3(pimpl->out_codec);
+    if (!pimpl->out_codec_context) {
+        avformat_free_context(pimpl->format_in_context);
+        avcodec_free_context(&pimpl->in_codec_context);
+        avformat_free_context(pimpl->format_out_context);
+        avcodec_free_context(&pimpl->out_codec_context);
         throw std::runtime_error("out codec retrival failed");
     }
 
-    in_codec_context->width = 1920;
-    in_codec_context->height = 1080;
-    in_codec_context->bit_rate = 4000000;
-    in_codec_context->time_base = AVRational{1, 60};
-    in_codec_context->framerate = AVRational{60, 1};
-    in_codec_context->pix_fmt = AV_PIX_FMT_YUV420P;  
-    in_codec_context->gop_size = 12;
-    in_codec_context->max_b_frames = 2;
-    in_codec_context->pkt_timebase = in_video_stream->time_base;
+    pimpl->in_codec_context->width = 1920;
+    pimpl->in_codec_context->height = 1080;
+    pimpl->in_codec_context->bit_rate = 4000000;
+    pimpl->in_codec_context->time_base = AVRational{1, 60};
+    pimpl->in_codec_context->framerate = AVRational{60, 1};
+    pimpl->in_codec_context->pix_fmt = AV_PIX_FMT_YUV420P;  
+    pimpl->in_codec_context->gop_size = 12;
+    pimpl->in_codec_context->max_b_frames = 2;
+    pimpl->in_codec_context->pkt_timebase = pimpl->in_video_stream->time_base;
 
-    out_codec_context->width = in_video_stream->codecpar->width;
-    out_codec_context->height = in_video_stream->codecpar->height;
-    out_codec_context->pix_fmt = AV_PIX_FMT_YUV420P;
-    out_codec_context->time_base = AVRational{1, 60};
-    out_codec_context->framerate = AVRational{60, 1};
-    out_codec_context->bit_rate = 4'000'000;
-    out_codec_context->gop_size = 12;
+    pimpl->out_codec_context->width = pimpl->in_video_stream->codecpar->width;
+    pimpl->out_codec_context->height = pimpl->in_video_stream->codecpar->height;
+    pimpl->out_codec_context->pix_fmt = AV_PIX_FMT_YUV420P;
+    pimpl->out_codec_context->time_base = AVRational{1, 60};
+    pimpl->out_codec_context->framerate = AVRational{60, 1};
+    pimpl->out_codec_context->bit_rate = 4'000'000;
+    pimpl->out_codec_context->gop_size = 12;
 
-    ret = av_opt_set(out_codec_context->priv_data, "preset", "medium", 0);
+    ret = av_opt_set(pimpl->out_codec_context->priv_data, "preset", "medium", 0);
     if (ret < 0) {
-        avformat_free_context(format_in_context);
-        avformat_free_context(format_out_context);
-        avcodec_free_context(&in_codec_context);
-        avcodec_free_context(&out_codec_context);
+        avformat_free_context(pimpl->format_in_context);
+        avformat_free_context(pimpl->format_out_context);
+        avcodec_free_context(&pimpl->in_codec_context);
+        avcodec_free_context(&pimpl->out_codec_context);
         throw std::runtime_error("medium preset configuration failed" + ffmpeg_error_string(ret));
     }
 
-    ret = av_opt_set(out_codec_context->priv_data, "crf", "18", 0);
+    ret = av_opt_set(pimpl->out_codec_context->priv_data, "crf", "18", 0);
     if (ret < 0) {
-        avformat_free_context(format_in_context);
-        avformat_free_context(format_out_context);
-        avcodec_free_context(&in_codec_context);
-        avcodec_free_context(&out_codec_context);
+        avformat_free_context(pimpl->format_in_context);
+        avformat_free_context(pimpl->format_out_context);
+        avcodec_free_context(&pimpl->in_codec_context);
+        avcodec_free_context(&pimpl->out_codec_context);
         throw std::runtime_error("crf configuration failed; " + ffmpeg_error_string(ret));
     }
 
     // produce global headers if required
-    if (format_out_context->oformat->flags & AVFMT_GLOBALHEADER) {
-        out_codec_context->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+    if (pimpl->format_out_context->oformat->flags & AVFMT_GLOBALHEADER) {
+        pimpl->out_codec_context->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     }
 
-    ret = avcodec_parameters_to_context(in_codec_context, in_video_stream->codecpar);
+    ret = avcodec_parameters_to_context(pimpl->in_codec_context, pimpl->in_video_stream->codecpar);
     if (ret < 0) {
-        avformat_free_context(format_in_context);
-        avformat_free_context(format_out_context);
-        avcodec_free_context(&in_codec_context);
-        avcodec_free_context(&out_codec_context);
+        avformat_free_context(pimpl->format_in_context);
+        avformat_free_context(pimpl->format_out_context);
+        avcodec_free_context(&pimpl->in_codec_context);
+        avcodec_free_context(&pimpl->out_codec_context);
         throw std::runtime_error("in parameters failed; " + ffmpeg_error_string(ret));
     }
 
-    ret = avcodec_open2(in_codec_context, in_codec, &options);
+    ret = avcodec_open2(pimpl->in_codec_context, pimpl->in_codec, &options);
     if (ret < 0) {
-        avformat_free_context(format_in_context);
-        avformat_free_context(format_out_context);
-        avcodec_free_context(&in_codec_context);
-        avcodec_free_context(&out_codec_context);
+        avformat_free_context(pimpl->format_in_context);
+        avformat_free_context(pimpl->format_out_context);
+        avcodec_free_context(&pimpl->in_codec_context);
+        avcodec_free_context(&pimpl->out_codec_context);
         throw std::runtime_error("in context opening failed; " + ffmpeg_error_string(ret));
     }
 
-    ret = avcodec_open2(out_codec_context, out_codec, &options);
+    ret = avcodec_open2(pimpl->out_codec_context, pimpl->out_codec, &options);
     if (ret < 0) {
-        avformat_free_context(format_in_context);
-        avformat_free_context(format_out_context);
-        avcodec_free_context(&in_codec_context);
-        avcodec_free_context(&out_codec_context);
+        avformat_free_context(pimpl->format_in_context);
+        avformat_free_context(pimpl->format_out_context);
+        avcodec_free_context(&pimpl->in_codec_context);
+        avcodec_free_context(&pimpl->out_codec_context);
         throw std::runtime_error("out context opening failed; " + ffmpeg_error_string(ret));
     }
 
-    ret = avcodec_parameters_from_context(out_video_stream->codecpar, out_codec_context);
+    ret = avcodec_parameters_from_context(pimpl->out_video_stream->codecpar, pimpl->out_codec_context);
     if (ret < 0) {
-        avformat_free_context(format_in_context);
-        avcodec_free_context(&in_codec_context);
-        avformat_free_context(format_out_context);
-        avcodec_free_context(&out_codec_context);
+        avformat_free_context(pimpl->format_in_context);
+        avcodec_free_context(&pimpl->in_codec_context);
+        avformat_free_context(pimpl->format_out_context);
+        avcodec_free_context(&pimpl->out_codec_context);
         throw std::runtime_error("could not set out codec parameters" + ffmpeg_error_string(ret));
     }
 
-    ret = avio_open(&format_out_context->pb, "output.mp4", AVIO_FLAG_WRITE);
+    ret = avio_open(&pimpl->format_out_context->pb, "output.mp4", AVIO_FLAG_WRITE);
     if (ret < 0) {
-        avformat_free_context(format_in_context);
-        avformat_free_context(format_out_context);
-        avcodec_free_context(&in_codec_context);
-        avcodec_free_context(&out_codec_context);
+        avformat_free_context(pimpl->format_in_context);
+        avformat_free_context(pimpl->format_out_context);
+        avcodec_free_context(&pimpl->in_codec_context);
+        avcodec_free_context(&pimpl->out_codec_context);
         throw std::runtime_error("out file open failed; " + ffmpeg_error_string(ret));
     }
 
-    out_video_stream->time_base = out_codec_context->time_base;
-    ret = avformat_write_header(format_out_context, &options);
+    pimpl->out_video_stream->time_base = pimpl->out_codec_context->time_base;
+    ret = avformat_write_header(pimpl->format_out_context, &options);
     if (ret < 0) {
-        avformat_free_context(format_in_context);
-        avformat_free_context(format_out_context);
-        avcodec_free_context(&in_codec_context);
-        avcodec_free_context(&out_codec_context);
+        avformat_free_context(pimpl->format_in_context);
+        avformat_free_context(pimpl->format_out_context);
+        avcodec_free_context(&pimpl->in_codec_context);
+        avcodec_free_context(&pimpl->out_codec_context);
         throw std::runtime_error("header write failed; " + ffmpeg_error_string(ret));
     }
 
     std::cout << "header write succeeded\n";
 
 
-    in_packet = av_packet_alloc();
-    if (!in_packet) {
-        av_packet_free(&in_packet);
-        avformat_free_context(format_in_context);
-        avformat_free_context(format_out_context);
+    pimpl->in_packet = av_packet_alloc();
+    if (!pimpl->in_packet) {
+        av_packet_free(&pimpl->in_packet);
+        avformat_free_context(pimpl->format_in_context);
+        avformat_free_context(pimpl->format_out_context);
         throw std::runtime_error("in packet allocation failed");
     }
 
-    out_packet = av_packet_alloc();
-    if (!out_packet) {
-        av_packet_free(&in_packet);
-        av_packet_free(&out_packet);
-        avformat_free_context(format_in_context);
-        avformat_free_context(format_out_context);
+    pimpl->out_packet = av_packet_alloc();
+    if (!pimpl->out_codec_context) {
+        av_packet_free(&pimpl->in_packet);
+        av_packet_free(&pimpl->out_packet);
+        avformat_free_context(pimpl->format_in_context);
+        avformat_free_context(pimpl->format_out_context);
         throw std::runtime_error("out packet allocation failed");
     }
 
-    in_frame = av_frame_alloc();
-    out_frame = av_frame_alloc();
-    out_frame->format = out_codec_context->pix_fmt;
-    out_frame->width = out_codec_context->width;
-    out_frame->height = out_codec_context->height;
-    av_frame_get_buffer(out_frame, 32);
+    pimpl->in_frame = av_frame_alloc();
+    pimpl->out_frame = av_frame_alloc();
+    pimpl->out_frame->format = pimpl->out_codec_context->pix_fmt;
+    pimpl->out_frame->width = pimpl->out_codec_context->width;
+    pimpl->out_frame->height = pimpl->out_codec_context->height;
+    av_frame_get_buffer(pimpl->out_frame, 32);
 
-    sws_context = sws_getContext(
-        in_codec_context->width, in_codec_context->height, in_codec_context->pix_fmt,
-        out_codec_context->width, out_codec_context->height, out_codec_context->pix_fmt,
+    pimpl->sws_context = sws_getContext(
+        pimpl->in_codec_context->width, pimpl->in_codec_context->height, pimpl->in_codec_context->pix_fmt,
+        pimpl->out_codec_context->width, pimpl->out_codec_context->height, pimpl->out_codec_context->pix_fmt,
         SWS_BILINEAR, nullptr, nullptr, nullptr
     );
 
@@ -292,7 +292,7 @@ App::App() {
 
 void App::capture() {
     int ret;
-    ret = av_read_frame(format_in_context, in_packet);
+    ret = av_read_frame(pimpl->format_in_context, pimpl->in_packet);
     if (ret == AVERROR(EAGAIN)) {
         usleep(1000);
         return;
@@ -307,135 +307,135 @@ void App::capture() {
     }
 
     // make sure we are copying the correct video stream and not something like captions
-    if (in_packet->stream_index == in_video_stream_idx) {
-        ret = avcodec_send_packet(in_codec_context, in_packet);
-        av_packet_unref(in_packet);
+    if (pimpl->in_packet->stream_index == pimpl->in_video_stream_idx) {
+        ret = avcodec_send_packet(pimpl->in_codec_context, pimpl->in_packet);
+        av_packet_unref(pimpl->in_packet);
         if (ret < 0) {
             std::cerr << "frame sending failed; " << ffmpeg_error_string(ret) << "\n";
             return;
         }
 
         while (true) {
-            ret = avcodec_receive_frame(in_codec_context, in_frame);
+            ret = avcodec_receive_frame(pimpl->in_codec_context, pimpl->in_frame);
             if (ret == AVERROR(EAGAIN)) {
                 break;
             }
             if (ret < 0) {
-                av_frame_free(&in_frame);
-                av_packet_unref(in_packet);
+                av_frame_free(&pimpl->in_frame);
+                av_packet_unref(pimpl->in_packet);
                 std::cerr << "frame recieve failed; " << ffmpeg_error_string(ret) << "\n";
                 break;
             }
 
             ret = sws_scale(
-                sws_context, in_frame->data, in_frame->linesize, 0, 
-                in_frame->height, out_frame->data, out_frame->linesize
+                pimpl->sws_context, pimpl->in_frame->data, pimpl->in_frame->linesize, 0, 
+                pimpl->in_frame->height, pimpl->out_frame->data, pimpl->out_frame->linesize
             );
             if (ret < 0) {
-                av_frame_free(&in_frame);
-                av_packet_unref(in_packet);
+                av_frame_free(&pimpl->in_frame);
+                av_packet_unref(pimpl->in_packet);
                 std::cerr << "frame conversion failed; " << ffmpeg_error_string(ret) << "\n";
                 break;
             }
 
             static int64_t first_pts = AV_NOPTS_VALUE;
-            if (in_frame->best_effort_timestamp != AV_NOPTS_VALUE) {
+            if (pimpl->in_frame->best_effort_timestamp != AV_NOPTS_VALUE) {
                 if (first_pts == AV_NOPTS_VALUE) {
-                    first_pts = in_frame->best_effort_timestamp;
+                    first_pts = pimpl->in_frame->best_effort_timestamp;
                 }
-                out_frame->pts = av_rescale_q(in_frame->best_effort_timestamp - first_pts, in_video_stream->time_base, out_codec_context->time_base);
+                pimpl->out_frame->pts = av_rescale_q(pimpl->in_frame->best_effort_timestamp - first_pts, pimpl->in_video_stream->time_base, pimpl->out_codec_context->time_base);
             }
 
-            ret = avcodec_send_frame(out_codec_context, out_frame);
+            ret = avcodec_send_frame(pimpl->out_codec_context, pimpl->out_frame);
             if (ret < 0) {
-                av_frame_free(&in_frame);
-                av_packet_unref(in_packet);
+                av_frame_free(&pimpl->in_frame);
+                av_packet_unref(pimpl->in_packet);
                 std::cerr << "frame send failed; " << ffmpeg_error_string(ret) << "\n";
                 break;
             }
 
-            ret = avcodec_receive_packet(out_codec_context, out_packet);
+            ret = avcodec_receive_packet(pimpl->out_codec_context, pimpl->out_packet);
             if (ret == AVERROR(EAGAIN)) {
-                av_packet_unref(in_packet);
+                av_packet_unref(pimpl->in_packet);
                 break;
             } else if (ret == AVERROR_EOF) {
                 break;
             } else if (ret < 0) {
-                av_frame_free(&in_frame);
-                av_packet_unref(in_packet);
+                av_frame_free(&pimpl->in_frame);
+                av_packet_unref(pimpl->in_packet);
                 std::cerr << "packet recieve failed; " << ffmpeg_error_string(ret) << "\n";
                 break;
             }
 
-            out_packet->stream_index=out_video_stream->index;
-            av_packet_rescale_ts(out_packet, out_codec_context->time_base, out_video_stream->time_base);
+            pimpl->out_packet->stream_index=pimpl->out_video_stream->index;
+            av_packet_rescale_ts(pimpl->out_packet, pimpl->out_codec_context->time_base, pimpl->out_video_stream->time_base);
 
-            ret = av_interleaved_write_frame(format_out_context, out_packet);
+            ret = av_interleaved_write_frame(pimpl->format_out_context, pimpl->out_packet);
             if (ret < 0) {
-                av_frame_free(&in_frame);
-                av_packet_unref(in_packet);
+                av_frame_free(&pimpl->in_frame);
+                av_packet_unref(pimpl->in_packet);
                 std::cerr << "write frame failed; " << ffmpeg_error_string(ret) << "\n";
                 break;
             }
 
-            av_packet_unref(in_packet);
+            av_packet_unref(pimpl->in_packet);
         }
     }
 
-    av_packet_unref(in_packet);
+    av_packet_unref(pimpl->in_packet);
     return;
 }
 
 void App::finish() {
     std::cout << "Quitting...\n";
 
-    int ret = avcodec_send_frame(out_codec_context, nullptr);
+    int ret = avcodec_send_frame(pimpl->out_codec_context, nullptr);
     if (ret == AVERROR_EOF) {
-        av_frame_free(&in_frame);
-        av_packet_unref(in_packet);
+        av_frame_free(&pimpl->in_frame);
+        av_packet_unref(pimpl->in_packet);
         return;
     } else if (ret < 0) {
-        av_frame_free(&in_frame);
-        av_packet_unref(in_packet);
+        av_frame_free(&pimpl->in_frame);
+        av_packet_unref(pimpl->in_packet);
         std::cerr << "frame flush failed; " << ffmpeg_error_string(ret) << "\n";
         return;
     }
 
     while (true) {
-        ret = avcodec_receive_packet(out_codec_context, out_packet);
+        ret = avcodec_receive_packet(pimpl->out_codec_context, pimpl->out_packet);
         if (ret == AVERROR_EOF) {
-            ret = avcodec_receive_packet(out_codec_context, out_packet);
+            ret = avcodec_receive_packet(pimpl->out_codec_context, pimpl->out_packet);
             if (ret == AVERROR(EAGAIN)) {
-                av_packet_unref(in_packet);
+                av_packet_unref(pimpl->in_packet);
                 break;
             } else if (ret == AVERROR_EOF) {
                 break;
             } else if (ret < 0) {
-                av_frame_free(&in_frame);
-                av_packet_unref(in_packet);
+                av_frame_free(&pimpl->in_frame);
+                av_packet_unref(pimpl->in_packet);
                 std::cerr << "packet recieve failed; " << ffmpeg_error_string(ret) << "\n";
                 break;
             }
         }
 
-        ret = av_interleaved_write_frame(format_out_context, out_packet);
+        ret = av_interleaved_write_frame(pimpl->format_out_context, pimpl->out_packet);
         if (ret < 0) {
-            av_frame_free(&in_frame);
-            av_packet_unref(in_packet);
+            av_frame_free(&pimpl->in_frame);
+            av_packet_unref(pimpl->in_packet);
             std::cerr << "write frame failed; " << ffmpeg_error_string(ret) << "\n";
             break;
         }
 
-        av_packet_unref(in_packet);
+        av_packet_unref(pimpl->in_packet);
 
     }
 
-    ret = av_interleaved_write_frame(format_out_context, nullptr);
+    ret = av_interleaved_write_frame(pimpl->format_out_context, nullptr);
     if (ret < 0) {
         std::cerr << "flush write frame failed; " << ffmpeg_error_string(ret) << "\n";
     }
 
-    ret = av_write_trailer(format_out_context);
+    ret = av_write_trailer(pimpl->format_out_context);
     if (ret < 0) {
         std::cerr << "trailer write failed; " << ffmpeg_error_string(ret) << "\n";
     }
@@ -443,14 +443,14 @@ void App::finish() {
 }
 
 App::~App() {
-    avformat_close_input(&format_in_context);
-    avformat_free_context(format_in_context);
-    avformat_free_context(format_out_context);
-    avcodec_free_context(&in_codec_context);
-    avcodec_free_context(&out_codec_context);
-    av_packet_free(&in_packet);
-    av_packet_free(&out_packet);
-    av_frame_free(&in_frame);
+    avformat_close_input(&pimpl->format_in_context);
+    avformat_free_context(pimpl->format_in_context);
+    avformat_free_context(pimpl->format_out_context);
+    avcodec_free_context(&pimpl->in_codec_context);
+    avcodec_free_context(&pimpl->out_codec_context);
+    av_packet_free(&pimpl->in_packet);
+    av_packet_free(&pimpl->out_packet);
+    av_frame_free(&pimpl->in_frame);
 }
 
 
