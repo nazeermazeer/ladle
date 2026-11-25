@@ -290,20 +290,20 @@ class Main {
 
     }
 
-    bool capture() {
+    void capture() {
         int ret;
         ret = av_read_frame(format_in_context, in_packet);
         if (ret == AVERROR(EAGAIN)) {
             usleep(1000);
-            return false;
+            return;
         }
         if (ret == AVERROR_EOF) {
             std::cout << "reached end of file\n";
-            return true;
+            return;
         }
         if (ret < 0) {
             std::cerr << "frame reading failed; " << ffmpeg_error_string(ret) << "\n";
-            return false;
+            return;
         }
 
         // make sure we are copying the correct video stream and not something like captions
@@ -312,7 +312,7 @@ class Main {
             av_packet_unref(in_packet);
             if (ret < 0) {
                 std::cerr << "frame sending failed; " << ffmpeg_error_string(ret) << "\n";
-                return false;
+                return;
             }
 
             while (true) {
@@ -383,7 +383,7 @@ class Main {
         }
 
         av_packet_unref(in_packet);
-        return false;
+        return;
     }
 
     void finish() {
