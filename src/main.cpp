@@ -292,102 +292,97 @@ class Main {
 
     bool capture() {
         int ret;
-        // while (true) {  
-            ret = av_read_frame(format_in_context, in_packet);
-            if (ret == AVERROR(EAGAIN)) {
-                usleep(1000);
-                return false;
-            }
-            if (ret == AVERROR_EOF) {
-                std::cout << "reached end of file\n";
-                return true;
-            }
-            if (ret < 0) {
-                std::cerr << "frame reading failed; " << ffmpeg_error_string(ret) << "\n";
-                return false;
-            }
+        ret = av_read_frame(format_in_context, in_packet);
+        if (ret == AVERROR(EAGAIN)) {
+            usleep(1000);
+            return false;
+        }
+        if (ret == AVERROR_EOF) {
+            std::cout << "reached end of file\n";
+            return true;
+        }
+        if (ret < 0) {
+            std::cerr << "frame reading failed; " << ffmpeg_error_string(ret) << "\n";
+            return false;
+        }
 
-            // make sure we are copying the correct video stream and not something like captions
-            if (in_packet->stream_index == in_video_stream_idx) {
-                ret = avcodec_send_packet(in_codec_context, in_packet);
-                av_packet_unref(in_packet);
-                if (ret < 0) {
-                    std::cerr << "frame sending failed; " << ffmpeg_error_string(ret) << "\n";
-                    return false;
-                }
-
-                while (true) {
-                    // if (!cleanup) {
-                        ret = avcodec_receive_frame(in_codec_context, in_frame);
-                        if (ret == AVERROR(EAGAIN)) {
-                            break;
-                        }
-                        if (ret < 0) {
-                            av_frame_free(&in_frame);
-                            av_packet_unref(in_packet);
-                            std::cerr << "frame recieve failed; " << ffmpeg_error_string(ret) << "\n";
-                            break;
-                        }
-
-                        ret = sws_scale(
-                            sws_context, in_frame->data, in_frame->linesize, 0, 
-                            in_frame->height, out_frame->data, out_frame->linesize
-                        );
-                        if (ret < 0) {
-                            av_frame_free(&in_frame);
-                            av_packet_unref(in_packet);
-                            std::cerr << "frame conversion failed; " << ffmpeg_error_string(ret) << "\n";
-                            break;
-                        }
-
-                        static int64_t first_pts = AV_NOPTS_VALUE;
-                        if (in_frame->best_effort_timestamp != AV_NOPTS_VALUE) {
-                            if (first_pts == AV_NOPTS_VALUE) {
-                                first_pts = in_frame->best_effort_timestamp;
-                            }
-                            out_frame->pts = av_rescale_q(in_frame->best_effort_timestamp - first_pts, in_video_stream->time_base, out_codec_context->time_base);
-                        }
-
-                        ret = avcodec_send_frame(out_codec_context, out_frame);
-                        if (ret < 0) {
-                            av_frame_free(&in_frame);
-                            av_packet_unref(in_packet);
-                            std::cerr << "frame send failed; " << ffmpeg_error_string(ret) << "\n";
-                            break;
-                        }
-                    // }
-
-                    ret = avcodec_receive_packet(out_codec_context, out_packet);
-                    if (ret == AVERROR(EAGAIN)) {
-                        av_packet_unref(in_packet);
-                        break;
-                    } else if (ret == AVERROR_EOF) {
-                        break;
-                    } else if (ret < 0) {
-                        av_frame_free(&in_frame);
-                        av_packet_unref(in_packet);
-                        std::cerr << "packet recieve failed; " << ffmpeg_error_string(ret) << "\n";
-                        break;
-                    }
-
-                    out_packet->stream_index=out_video_stream->index;
-                    av_packet_rescale_ts(out_packet, out_codec_context->time_base, out_video_stream->time_base);
-
-                    ret = av_interleaved_write_frame(format_out_context, out_packet);
-                    if (ret < 0) {
-                        av_frame_free(&in_frame);
-                        av_packet_unref(in_packet);
-                        std::cerr << "write frame failed; " << ffmpeg_error_string(ret) << "\n";
-                        break;
-                    }
-
-                    av_packet_unref(in_packet);
-                }
-            }
-
+        // make sure we are copying the correct video stream and not something like captions
+        if (in_packet->stream_index == in_video_stream_idx) {
+            ret = avcodec_send_packet(in_codec_context, in_packet);
             av_packet_unref(in_packet);
-        // }
+            if (ret < 0) {
+                std::cerr << "frame sending failed; " << ffmpeg_error_string(ret) << "\n";
+                return false;
+            }
 
+            while (true) {
+                ret = avcodec_receive_frame(in_codec_context, in_frame);
+                if (ret == AVERROR(EAGAIN)) {
+                    break;
+                }
+                if (ret < 0) {
+                    av_frame_free(&in_frame);
+                    av_packet_unref(in_packet);
+                    std::cerr << "frame recieve failed; " << ffmpeg_error_string(ret) << "\n";
+                    break;
+                }
+
+                ret = sws_scale(
+                    sws_context, in_frame->data, in_frame->linesize, 0, 
+                    in_frame->height, out_frame->data, out_frame->linesize
+                );
+                if (ret < 0) {
+                    av_frame_free(&in_frame);
+                    av_packet_unref(in_packet);
+                    std::cerr << "frame conversion failed; " << ffmpeg_error_string(ret) << "\n";
+                    break;
+                }
+
+                static int64_t first_pts = AV_NOPTS_VALUE;
+                if (in_frame->best_effort_timestamp != AV_NOPTS_VALUE) {
+                    if (first_pts == AV_NOPTS_VALUE) {
+                        first_pts = in_frame->best_effort_timestamp;
+                    }
+                    out_frame->pts = av_rescale_q(in_frame->best_effort_timestamp - first_pts, in_video_stream->time_base, out_codec_context->time_base);
+                }
+
+                ret = avcodec_send_frame(out_codec_context, out_frame);
+                if (ret < 0) {
+                    av_frame_free(&in_frame);
+                    av_packet_unref(in_packet);
+                    std::cerr << "frame send failed; " << ffmpeg_error_string(ret) << "\n";
+                    break;
+                }
+
+                ret = avcodec_receive_packet(out_codec_context, out_packet);
+                if (ret == AVERROR(EAGAIN)) {
+                    av_packet_unref(in_packet);
+                    break;
+                } else if (ret == AVERROR_EOF) {
+                    break;
+                } else if (ret < 0) {
+                    av_frame_free(&in_frame);
+                    av_packet_unref(in_packet);
+                    std::cerr << "packet recieve failed; " << ffmpeg_error_string(ret) << "\n";
+                    break;
+                }
+
+                out_packet->stream_index=out_video_stream->index;
+                av_packet_rescale_ts(out_packet, out_codec_context->time_base, out_video_stream->time_base);
+
+                ret = av_interleaved_write_frame(format_out_context, out_packet);
+                if (ret < 0) {
+                    av_frame_free(&in_frame);
+                    av_packet_unref(in_packet);
+                    std::cerr << "write frame failed; " << ffmpeg_error_string(ret) << "\n";
+                    break;
+                }
+
+                av_packet_unref(in_packet);
+            }
+        }
+
+        av_packet_unref(in_packet);
         return false;
     }
 
