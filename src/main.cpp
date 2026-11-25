@@ -1,6 +1,4 @@
 #include <iostream>
-#include <libavcodec/packet.h>
-#include <libavformat/avformat.h>
 #include <stdexcept>
 #include <unistd.h>
 #include <Carbon/Carbon.h>
@@ -11,6 +9,8 @@ extern "C" {
 #include <libavutil/rational.h>
 #include <libswscale/swscale.h>
 #include <libavutil/opt.h>
+#include <libavcodec/packet.h>
+#include <libavformat/avformat.h>
 }
 
 #include "capture.h"
