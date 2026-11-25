@@ -290,13 +290,14 @@ class Main {
 
     }
 
-    int capture(bool quit) {
+    bool capture(bool close) {
         int ret;
+        bool cleanup;
         while (true) {  
             // macOS Virtual Key Code 12 = Q
-            if (CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, 12) && !quit) {
+            if (close && !cleanup) {
                 std::cout << "Quitting...\n";
-                quit = true;
+                cleanup = true;
             }
 
             ret = av_read_frame(format_in_context, in_packet);
@@ -306,7 +307,7 @@ class Main {
             }
             if (ret == AVERROR_EOF) {
                 std::cout << "reached end of file\n";
-                break;
+                return false;
             }
             if (ret < 0) {
                 std::cerr << "frame reading failed; " << ffmpeg_error_string(ret) << "\n";
@@ -322,7 +323,7 @@ class Main {
                     break;
                 }
 
-                if (quit) {
+                if (cleanup) {
                     ret = avcodec_send_frame(out_codec_context, nullptr);
                     if (ret == AVERROR_EOF) {
                         av_frame_free(&in_frame);
@@ -337,7 +338,7 @@ class Main {
                 }
 
                 while (true) {
-                    if (!quit) {
+                    if (!cleanup) {
                         ret = avcodec_receive_frame(in_codec_context, in_frame);
                         if (ret == AVERROR(EAGAIN)) {
                             break;
@@ -418,6 +419,10 @@ class Main {
             std::cerr << "trailer write failed; " << ffmpeg_error_string(ret) << "\n";
         }
 
+        return true;
+    }
+
+    ~Main() {
         avformat_close_input(&format_in_context);
         avformat_free_context(format_in_context);
         avformat_free_context(format_out_context);
@@ -431,5 +436,6 @@ class Main {
 
 int main() {
     Main main;
+    main.capture(CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, 12));
     return 0;
 }
