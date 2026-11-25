@@ -290,16 +290,10 @@ class Main {
 
     }
 
-    bool capture(bool close) {
+    bool capture() {
         int ret;
-        bool cleanup;
         // while (true) {  
             // macOS Virtual Key Code 12 = Q
-            if (close && !cleanup) {
-                std::cout << "Quitting...\n";
-                cleanup = true;
-            }
-
             ret = av_read_frame(format_in_context, in_packet);
             if (ret == AVERROR(EAGAIN)) {
                 usleep(1000);
@@ -308,17 +302,6 @@ class Main {
             }
             if (ret == AVERROR_EOF) {
                 std::cout << "reached end of file\n";
-
-                ret = av_interleaved_write_frame(format_out_context, nullptr);
-                if (ret < 0) {
-                    std::cerr << "flush write frame failed; " << ffmpeg_error_string(ret) << "\n";
-                }
-
-                ret = av_write_trailer(format_out_context);
-                if (ret < 0) {
-                    std::cerr << "trailer write failed; " << ffmpeg_error_string(ret) << "\n";
-                }
-
                 return true;
             }
             if (ret < 0) {
@@ -335,22 +318,8 @@ class Main {
                     return false;
                 }
 
-                if (cleanup) {
-                    ret = avcodec_send_frame(out_codec_context, nullptr);
-                    if (ret == AVERROR_EOF) {
-                        av_frame_free(&in_frame);
-                        av_packet_unref(in_packet);
-                        return false;
-                    } else if (ret < 0) {
-                        av_frame_free(&in_frame);
-                        av_packet_unref(in_packet);
-                        std::cerr << "frame flush failed; " << ffmpeg_error_string(ret) << "\n";
-                        return false;
-                    }
-                }
-
                 while (true) {
-                    if (!cleanup) {
+                    // if (!cleanup) {
                         ret = avcodec_receive_frame(in_codec_context, in_frame);
                         if (ret == AVERROR(EAGAIN)) {
                             break;
@@ -388,7 +357,7 @@ class Main {
                             std::cerr << "frame send failed; " << ffmpeg_error_string(ret) << "\n";
                             break;
                         }
-                    }
+                    // }
 
                     ret = avcodec_receive_packet(out_codec_context, out_packet);
                     if (ret == AVERROR(EAGAIN)) {
@@ -422,6 +391,62 @@ class Main {
         // }
 
         return false;
+    }
+
+    void finish() {
+        std::cout << "Quitting...\n";
+
+        int ret = avcodec_send_frame(out_codec_context, nullptr);
+        if (ret == AVERROR_EOF) {
+            av_frame_free(&in_frame);
+            av_packet_unref(in_packet);
+            return;
+        } else if (ret < 0) {
+            av_frame_free(&in_frame);
+            av_packet_unref(in_packet);
+            std::cerr << "frame flush failed; " << ffmpeg_error_string(ret) << "\n";
+            return;
+        }
+
+        while (true) {
+            ret = avcodec_receive_packet(out_codec_context, out_packet);
+            if (ret == AVERROR_EOF) {
+                ret = avcodec_receive_packet(out_codec_context, out_packet);
+                if (ret == AVERROR(EAGAIN)) {
+                    av_packet_unref(in_packet);
+                    break;
+                } else if (ret == AVERROR_EOF) {
+                    break;
+                } else if (ret < 0) {
+                    av_frame_free(&in_frame);
+                    av_packet_unref(in_packet);
+                    std::cerr << "packet recieve failed; " << ffmpeg_error_string(ret) << "\n";
+                    break;
+                }
+            }
+
+            ret = av_interleaved_write_frame(format_out_context, out_packet);
+            if (ret < 0) {
+                av_frame_free(&in_frame);
+                av_packet_unref(in_packet);
+                std::cerr << "write frame failed; " << ffmpeg_error_string(ret) << "\n";
+                break;
+            }
+
+            av_packet_unref(in_packet);
+
+        }
+
+        ret = av_interleaved_write_frame(format_out_context, nullptr);
+        if (ret < 0) {
+            std::cerr << "flush write frame failed; " << ffmpeg_error_string(ret) << "\n";
+        }
+
+        ret = av_write_trailer(format_out_context);
+        if (ret < 0) {
+            std::cerr << "trailer write failed; " << ffmpeg_error_string(ret) << "\n";
+        }
+
     }
 
     ~Main() {
