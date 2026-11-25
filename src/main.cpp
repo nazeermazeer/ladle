@@ -293,11 +293,9 @@ class Main {
     bool capture() {
         int ret;
         // while (true) {  
-            // macOS Virtual Key Code 12 = Q
             ret = av_read_frame(format_in_context, in_packet);
             if (ret == AVERROR(EAGAIN)) {
                 usleep(1000);
-                std::cerr << "initial frame reading failed; " << ffmpeg_error_string(ret) << "\n";
                 return false;
             }
             if (ret == AVERROR_EOF) {
@@ -464,8 +462,13 @@ class Main {
 int main() {
     Main main;
     while (true) {
-        if (main.capture(CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, 12)))
+        // macOS Virtual Key Code 12 = Q
+        if (CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, 12)) {
+            main.finish();
             break;
+        } else {
+            main.capture();
+        }
     }
     return 0;
 }
