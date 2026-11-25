@@ -1,4 +1,5 @@
 #include <iostream>
+#include <libavcodec/packet.h>
 #include <stdexcept>
 #include <unistd.h>
 #include <Carbon/Carbon.h>
@@ -14,11 +15,15 @@ extern "C" {
 #include "capture.h"
 
 class Main {
+    private:
+    AVPacket* in_packet;
+    
     std::string ffmpeg_error_string(int errnum) {
         char errbuf[AV_ERROR_MAX_STRING_SIZE] = {0};
         av_strerror(errnum, errbuf, sizeof(errbuf));
         return std::string(errbuf);
     }
+    
 
     public:
     Main() {
@@ -236,7 +241,7 @@ class Main {
         std::cout << "header write succeeded\n";
 
 
-        AVPacket* in_packet = av_packet_alloc();
+        in_packet = av_packet_alloc();
         if (!in_packet) {
             av_packet_free(&in_packet);
             avformat_free_context(format_in_context);
@@ -268,6 +273,10 @@ class Main {
 
         std::cout << "Press C to clip, or Q to quit...\n";
 
+    }
+
+    int capture(bool quit) {
+        int ret;
         while (true) {  
             // macOS Virtual Key Code 12 = Q
             if (CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, 12) && !quit) {
