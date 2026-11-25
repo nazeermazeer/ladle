@@ -42,6 +42,21 @@
     }
 }
 
+- (void)stream:(SCStream *)stream didOutputSampleBuffer:(CMSampleBufferRef)sampleBuffer ofType:(SCStreamOutputType)type {
+    if (type != SCStreamOutputTypeScreen) 
+        return;
+    
+    if (!CMSampleBufferDataIsReady(sampleBuffer)) 
+        return;
+
+    CVImageBufferRef imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer);
+    if (!imageBuffer) 
+        return;
+
+    CMTime pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer);
+    int64_t ptsMicroseconds = (int64_t)(CMTimeGetSeconds(pts) * 1000000);
+}
+
 @end
 
 void run() {
