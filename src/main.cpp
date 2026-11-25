@@ -19,7 +19,8 @@ class Main {
         return std::string(errbuf);
     }
 
-    int main() {
+    public:
+    int capture() {
         avdevice_register_all();
         bool quit = false;
         int ret;
@@ -431,3 +432,9 @@ class Main {
         return 0;
     }
 };
+
+int main() {
+    Main main;
+    int ret = main.capture();
+    return ret;
+}
