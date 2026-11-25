@@ -1,4 +1,5 @@
 #include <iostream>
+#include <stdexcept>
 #include <unistd.h>
 #include <Carbon/Carbon.h>
 
@@ -20,7 +21,7 @@ class Main {
     }
 
     public:
-    int capture() {
+    Main() {
         avdevice_register_all();
         bool quit = false;
         int ret;
@@ -30,7 +31,7 @@ class Main {
         const AVInputFormat* in_format = av_find_input_format("avfoundation");
         if (!in_format) {
             std::cerr << "avfoundation unavaliable\n";
-            return 1;
+            throw std::runtime_error("avfoundation unavaliable");
         }
 
         AVDictionary* options = nullptr;
@@ -39,21 +40,21 @@ class Main {
         if (ret < 0) {
             av_dict_free(&options);
             std::cerr << "framerate configuration failed; " << ffmpeg_error_string(ret) << "\n";
-            return 1;
+            throw std::runtime_error("framerate configuration failed; " + ffmpeg_error_string(ret));
         }
 
         ret = av_dict_set(&options, "pixel_format", "uyvy422", 0);
         if (ret < 0) {
             av_dict_free(&options);
             std::cerr << "pixel format configuration failed; " << ffmpeg_error_string(ret) << "\n";
-            return 1;
+            throw std::runtime_error("pixel format configuration failed; " + ffmpeg_error_string(ret));
         }
 
         ret = av_dict_set(&options, "capture_cursor", "1", 0); 
         if (ret < 0) {
             av_dict_free(&options);
             std::cerr << "mouse cursor capture configuration failed; " << ffmpeg_error_string(ret) << "\n";
-            return 1;
+            throw std::runtime_error("mouse cursor capture configuration failed; " + ffmpeg_error_string(ret));
         }
 
         
@@ -63,7 +64,7 @@ class Main {
             av_dict_free(&options);
             avformat_free_context(format_in_context);
             std::cerr << "opening in device failed; " << ffmpeg_error_string(ret) << "\n";
-            return 1;
+            throw std::runtime_error("opening in device failed; " + ffmpeg_error_string(ret));
         }
         av_dict_free(&options);
 
@@ -71,7 +72,7 @@ class Main {
         if (ret < 0) {
             avformat_free_context(format_in_context);
             std::cerr << "could not read stream info\n";
-            return 1;
+            throw std::runtime_error("could not read stream info");
         }
         av_dump_format(format_in_context, 0, "4", 0);
 
@@ -87,7 +88,7 @@ class Main {
             avformat_free_context(format_in_context);
             avformat_free_context(format_out_context);
             std::cerr << "opening out device failed; " << ffmpeg_error_string(ret) << "\n";
-            return 1;
+            throw std::runtime_error("opening out device failed; " + ffmpeg_error_string(ret));
         }
 
         int in_video_stream_idx = av_find_best_stream(format_in_context, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
@@ -96,7 +97,7 @@ class Main {
             avformat_free_context(format_out_context);
 
             std::cerr << "screen capture video stream could not be found; " << ffmpeg_error_string(in_video_stream_idx) << "\n";
-            return -1;
+            throw std::runtime_error("screen capture video stream could not be found; " + ffmpeg_error_string(in_video_stream_idx));
         }
 
         AVStream* in_video_stream = format_in_context->streams[in_video_stream_idx];
@@ -105,7 +106,7 @@ class Main {
             avformat_free_context(format_out_context);
 
             std::cerr << "in screen capture video stream could not be opened\n";
-            return -1;
+            throw std::runtime_error("in screen capture video stream could not be opened");
         }
 
         AVStream* out_video_stream = avformat_new_stream(format_out_context, nullptr);
@@ -114,7 +115,7 @@ class Main {
             avformat_free_context(format_out_context);
 
             std::cerr << "out screen capture stream could not be opened\n";
-            return -1;
+            throw std::runtime_error("out screen capture stream could not be opened");
         }
 
 
@@ -123,7 +124,7 @@ class Main {
             avformat_free_context(format_in_context);
             avformat_free_context(format_out_context);
             std::cerr << "could not find in decoder\n";
-            return -1;
+            throw std::runtime_error("could not find in decoder");
         }
 
         const AVCodec* out_codec = avcodec_find_encoder_by_name("libx264");
@@ -131,7 +132,7 @@ class Main {
             avformat_free_context(format_in_context);
             avformat_free_context(format_out_context);
             std::cerr << "could not find out decoder\n";
-            return -1;
+            throw std::runtime_error("could not find out decoder");
         }
 
         AVCodecContext* in_codec_context = avcodec_alloc_context3(in_codec);
@@ -140,7 +141,7 @@ class Main {
             avcodec_free_context(&in_codec_context);
             avformat_free_context(format_out_context);
             std::cerr << "in codec retrival failed\n";
-            return -1;
+            throw std::runtime_error("in codec retrieval failed");
         }
 
         AVCodecContext* out_codec_context = avcodec_alloc_context3(out_codec);
@@ -150,7 +151,7 @@ class Main {
             avformat_free_context(format_out_context);
             avcodec_free_context(&out_codec_context);
             std::cerr << "out codec retrival failed\n";
-            return -1;
+            throw std::runtime_error("out codec retrival failed");
         }
 
         in_codec_context->width = 1920;
@@ -178,7 +179,7 @@ class Main {
             avcodec_free_context(&in_codec_context);
             avcodec_free_context(&out_codec_context);
             std::cerr << "medium preset configuration failed; " << ffmpeg_error_string(ret) << "\n";
-            return 1;
+            throw std::runtime_error("medium preset configuration failed" + ffmpeg_error_string(ret));
         }
 
         ret = av_opt_set(out_codec_context->priv_data, "crf", "18", 0);
@@ -188,7 +189,7 @@ class Main {
             avcodec_free_context(&in_codec_context);
             avcodec_free_context(&out_codec_context);
             std::cerr << "crf configuration failed; " << ffmpeg_error_string(ret) << "\n";
-            return 1;
+            throw std::runtime_error("crf configuration failed; " + ffmpeg_error_string(ret));
         }
 
         // produce global headers if required
@@ -203,7 +204,7 @@ class Main {
             avcodec_free_context(&in_codec_context);
             avcodec_free_context(&out_codec_context);
             std::cerr << "in parameters failed; " << ffmpeg_error_string(ret) << "\n";
-            return -1;
+            throw std::runtime_error("in parameters failed; " + ffmpeg_error_string(ret));
         }
 
         ret = avcodec_open2(in_codec_context, in_codec, &options);
@@ -213,7 +214,7 @@ class Main {
             avcodec_free_context(&in_codec_context);
             avcodec_free_context(&out_codec_context);
             std::cerr << "in context opening failed; " << ffmpeg_error_string(ret) << "\n";
-            return -1;
+            throw std::runtime_error("in context opening failed; " + ffmpeg_error_string(ret));
         }
 
         ret = avcodec_open2(out_codec_context, out_codec, &options);
@@ -223,7 +224,7 @@ class Main {
             avcodec_free_context(&in_codec_context);
             avcodec_free_context(&out_codec_context);
             std::cerr << "out context opening failed; " << ffmpeg_error_string(ret) << "\n";
-            return -1;
+            throw std::runtime_error("out context opening failed; " + ffmpeg_error_string(ret));
         }
 
         ret = avcodec_parameters_from_context(out_video_stream->codecpar, out_codec_context);
@@ -233,7 +234,7 @@ class Main {
             avformat_free_context(format_out_context);
             avcodec_free_context(&out_codec_context);
             std::cerr << "could not set out codec parameters" << ffmpeg_error_string(ret) << "\n";
-            return -1;
+            throw std::runtime_error("could not set out codec parameters" + ffmpeg_error_string(ret));
         }
 
         ret = avio_open(&format_out_context->pb, "output.mp4", AVIO_FLAG_WRITE);
@@ -243,7 +244,7 @@ class Main {
             avcodec_free_context(&in_codec_context);
             avcodec_free_context(&out_codec_context);
             std::cerr << "out file open failed; " << ffmpeg_error_string(ret) << "\n";
-            return -1;
+            throw std::runtime_error("out file open failed; " + ffmpeg_error_string(ret));
         }
 
         out_video_stream->time_base = out_codec_context->time_base;
@@ -254,7 +255,7 @@ class Main {
             avcodec_free_context(&in_codec_context);
             avcodec_free_context(&out_codec_context);
             std::cerr << "header write failed; " << ffmpeg_error_string(ret) << "\n";
-            return -1;
+            throw std::runtime_error("header write failed; " + ffmpeg_error_string(ret));
         }
 
         std::cout << "header write succeeded\n";
@@ -266,7 +267,7 @@ class Main {
             avformat_free_context(format_in_context);
             avformat_free_context(format_out_context);
             std::cerr << "packet allocation failed\n";
-            return -1;
+            throw std::runtime_error("in packet allocation failed");
         }
 
         AVPacket* out_packet = av_packet_alloc();
@@ -276,7 +277,7 @@ class Main {
             avformat_free_context(format_in_context);
             avformat_free_context(format_out_context);
             std::cerr << "packet allocation failed\n";
-            return -1;
+            throw std::runtime_error("out packet allocation failed");
         }
 
         AVFrame* in_frame = av_frame_alloc();
@@ -428,13 +429,10 @@ class Main {
         av_packet_free(&in_packet);
         av_packet_free(&out_packet);
         av_frame_free(&in_frame);
-
-        return 0;
     }
 };
 
 int main() {
     Main main;
-    int ret = main.capture();
-    return ret;
+    return 0;
 }
