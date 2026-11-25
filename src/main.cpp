@@ -1,5 +1,6 @@
 #include <iostream>
 #include <libavcodec/packet.h>
+#include <libavformat/avformat.h>
 #include <stdexcept>
 #include <unistd.h>
 #include <Carbon/Carbon.h>
@@ -17,6 +18,20 @@ extern "C" {
 class Main {
     private:
     AVPacket* in_packet;
+    AVFormatContext* format_in_context;
+    AVFormatContext* format_out_context;
+    int in_video_stream_idx;
+    AVStream* in_video_stream;
+    AVStream* out_video_stream;
+    const AVCodec* in_codec;
+    const AVCodec* out_codec;
+    AVCodecContext* in_codec_context;
+    AVCodecContext* out_codec_context;
+    AVPacket* out_packet;
+    AVFrame* in_frame;
+    AVFrame* out_frame;
+    SwsContext* sws_context;
+
     
     std::string ffmpeg_error_string(int errnum) {
         char errbuf[AV_ERROR_MAX_STRING_SIZE] = {0};
@@ -59,7 +74,7 @@ class Main {
         }
 
         
-        AVFormatContext* format_in_context = nullptr;
+        format_in_context = nullptr;
         ret = avformat_open_input(&format_in_context, "4", in_format, &options);
         if (ret < 0) {
             av_dict_free(&options);
@@ -80,7 +95,7 @@ class Main {
             std::cout << "writing video to directory; " << cwd << "\n";
         }
 
-        AVFormatContext* format_out_context = nullptr;    
+        format_out_context = nullptr;    
         ret = avformat_alloc_output_context2(&format_out_context, NULL, NULL, "out.mp4");
         if (ret < 0) {
             av_dict_free(&options);
@@ -89,21 +104,21 @@ class Main {
             throw std::runtime_error("opening out device failed; " + ffmpeg_error_string(ret));
         }
 
-        int in_video_stream_idx = av_find_best_stream(format_in_context, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+        in_video_stream_idx = av_find_best_stream(format_in_context, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
         if (in_video_stream_idx < 0) {
             avformat_free_context(format_in_context);
             avformat_free_context(format_out_context);
             throw std::runtime_error("screen capture video stream could not be found; " + ffmpeg_error_string(in_video_stream_idx));
         }
 
-        AVStream* in_video_stream = format_in_context->streams[in_video_stream_idx];
+        in_video_stream = format_in_context->streams[in_video_stream_idx];
         if (!in_video_stream) {
             avformat_free_context(format_in_context);
             avformat_free_context(format_out_context);
             throw std::runtime_error("in screen capture video stream could not be opened");
         }
 
-        AVStream* out_video_stream = avformat_new_stream(format_out_context, nullptr);
+        out_video_stream = avformat_new_stream(format_out_context, nullptr);
         if (!out_video_stream) {
             avformat_free_context(format_in_context);
             avformat_free_context(format_out_context);
@@ -111,21 +126,21 @@ class Main {
         }
 
 
-        const AVCodec* in_codec = avcodec_find_decoder(in_video_stream->codecpar->codec_id);
+        in_codec = avcodec_find_decoder(in_video_stream->codecpar->codec_id);
         if (!in_codec) {
             avformat_free_context(format_in_context);
             avformat_free_context(format_out_context);
             throw std::runtime_error("could not find in decoder");
         }
 
-        const AVCodec* out_codec = avcodec_find_encoder_by_name("libx264");
+        out_codec = avcodec_find_encoder_by_name("libx264");
         if (!out_codec) {
             avformat_free_context(format_in_context);
             avformat_free_context(format_out_context);
             throw std::runtime_error("could not find out decoder");
         }
 
-        AVCodecContext* in_codec_context = avcodec_alloc_context3(in_codec);
+        in_codec_context = avcodec_alloc_context3(in_codec);
         if (!in_codec_context) {
             avformat_free_context(format_in_context);
             avcodec_free_context(&in_codec_context);
@@ -133,7 +148,7 @@ class Main {
             throw std::runtime_error("in codec retrieval failed");
         }
 
-        AVCodecContext* out_codec_context = avcodec_alloc_context3(out_codec);
+        out_codec_context = avcodec_alloc_context3(out_codec);
         if (!out_codec_context) {
             avformat_free_context(format_in_context);
             avcodec_free_context(&in_codec_context);
@@ -249,7 +264,7 @@ class Main {
             throw std::runtime_error("in packet allocation failed");
         }
 
-        AVPacket* out_packet = av_packet_alloc();
+        out_packet = av_packet_alloc();
         if (!out_packet) {
             av_packet_free(&in_packet);
             av_packet_free(&out_packet);
@@ -258,14 +273,14 @@ class Main {
             throw std::runtime_error("out packet allocation failed");
         }
 
-        AVFrame* in_frame = av_frame_alloc();
-        AVFrame* out_frame = av_frame_alloc();
+        in_frame = av_frame_alloc();
+        out_frame = av_frame_alloc();
         out_frame->format = out_codec_context->pix_fmt;
         out_frame->width = out_codec_context->width;
         out_frame->height = out_codec_context->height;
         av_frame_get_buffer(out_frame, 32);
 
-        SwsContext* sws_context = sws_getContext(
+        sws_context = sws_getContext(
             in_codec_context->width, in_codec_context->height, in_codec_context->pix_fmt,
             out_codec_context->width, out_codec_context->height, out_codec_context->pix_fmt,
             SWS_BILINEAR, nullptr, nullptr, nullptr
