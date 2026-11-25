@@ -14,34 +14,17 @@ extern "C" {
 }
 
 #include "capture.h"
+#include "app.h"
 
-class App {
-    private:
-    AVPacket* in_packet;
-    AVFormatContext* format_in_context;
-    AVFormatContext* format_out_context;
-    int in_video_stream_idx;
-    AVStream* in_video_stream;
-    AVStream* out_video_stream;
-    const AVCodec* in_codec;
-    const AVCodec* out_codec;
-    AVCodecContext* in_codec_context;
-    AVCodecContext* out_codec_context;
-    AVPacket* out_packet;
-    AVFrame* in_frame;
-    AVFrame* out_frame;
-    SwsContext* sws_context;
 
-    
-    std::string ffmpeg_error_string(int errnum) {
+    std::string App::ffmpeg_error_string(int errnum) {
         char errbuf[AV_ERROR_MAX_STRING_SIZE] = {0};
         av_strerror(errnum, errbuf, sizeof(errbuf));
         return std::string(errbuf);
     }
     
 
-    public:
-    App() {
+    App::App() {
         avdevice_register_all();
         bool quit = false;
         int ret;
@@ -290,7 +273,7 @@ class App {
 
     }
 
-    void capture() {
+    void App::capture() {
         int ret;
         ret = av_read_frame(format_in_context, in_packet);
         if (ret == AVERROR(EAGAIN)) {
@@ -386,7 +369,7 @@ class App {
         return;
     }
 
-    void finish() {
+    void App::finish() {
         std::cout << "Quitting...\n";
 
         int ret = avcodec_send_frame(out_codec_context, nullptr);
@@ -442,7 +425,7 @@ class App {
 
     }
 
-    ~App() {
+    App::~App() {
         avformat_close_input(&format_in_context);
         avformat_free_context(format_in_context);
         avformat_free_context(format_out_context);
@@ -452,17 +435,17 @@ class App {
         av_packet_free(&out_packet);
         av_frame_free(&in_frame);
     }
-};
+
 
 int main() {
-    App app;
+    App main;
     while (true) {
         // macOS Virtual Key Code 12 = Q
         if (CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, 12)) {
-            app.finish();
+            main.finish();
             break;
         } else {
-            app.capture();
+            main.capture();
         }
     }
     return 0;
