@@ -16,6 +16,22 @@ extern "C" {
 #include "capture.h"
 #include "app.h"
 
+struct App::impl {
+    AVPacket* in_packet;
+    AVFormatContext* format_in_context;
+    AVFormatContext* format_out_context;
+    int in_video_stream_idx;
+    AVStream* in_video_stream;
+    AVStream* out_video_stream;
+    const AVCodec* in_codec;
+    const AVCodec* out_codec;
+    AVCodecContext* in_codec_context;
+    AVCodecContext* out_codec_context;
+    AVPacket* out_packet;
+    AVFrame* in_frame;
+    AVFrame* out_frame;
+    SwsContext* sws_context;
+};
 
 std::string App::ffmpeg_error_string(int errnum) {
     char errbuf[AV_ERROR_MAX_STRING_SIZE] = {0};
@@ -29,6 +45,7 @@ App::App() {
     bool quit = false;
     int ret;
 
+    pimpl = std::make_unique<impl>();
     run();
 
     const AVInputFormat* in_format = av_find_input_format("avfoundation");
