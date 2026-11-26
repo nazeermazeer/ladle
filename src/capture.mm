@@ -104,6 +104,6 @@
 @end
 
 void run(App *writer) {
-    Capture *capture = [[Capture alloc] init];
+    Capture *capture = [[Capture alloc] initWithWriter:(writer)];
     [capture run];
 }
