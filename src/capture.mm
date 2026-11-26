@@ -41,8 +41,17 @@
                 NSError *err = nil;
                 self.stream = [[SCStream alloc] initWithFilter:filter configuration:config delegate:self];
 
-                [self.stream addStreamOutput:self type:SCStreamOutputTypeScreen sampleHandlerQueue:self.queue error:&err];
-                [self.stream addStreamOutput:self type:SCStreamOutputTypeAudio sampleHandlerQueue:self.queue error:&err];
+                BOOL added = [self.stream addStreamOutput:self type:SCStreamOutputTypeScreen sampleHandlerQueue:self.queue error:&err];
+                if (!added) {
+                    NSLog(@"failed to add video output; %@", err.localizedDescription);
+                    return;
+                }
+
+                added = [self.stream addStreamOutput:self type:SCStreamOutputTypeAudio sampleHandlerQueue:self.queue error:&err];
+                if (!added) {
+                    NSLog(@"failed to add audio output; %@", err.localizedDescription);
+                    return;
+                }
             }
         ];
     }
