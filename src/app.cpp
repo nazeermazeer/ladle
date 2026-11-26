@@ -1,5 +1,4 @@
 #include <iostream>
-#include <libavutil/frame.h>
 #include <stdexcept>
 #include <unistd.h>
 #include <Carbon/Carbon.h>
@@ -12,6 +11,7 @@ extern "C" {
 #include <libavutil/opt.h>
 #include <libavcodec/packet.h>
 #include <libavformat/avformat.h>
+#include <libavutil/frame.h>
 }
 
 #include "capture.h"
@@ -451,6 +451,40 @@ void App::encode(uint8_t* address, int bytesPerRow, int width, int height) {
     sws_scale(
         pimpl->sws_context, slice, srcStride, 0, height, pimpl->in_frame->data, pimpl->in_frame->linesize
     );
+
+    int ret;
+    while (true) {
+        ret = avcodec_send_frame(pimpl->out_codec_context, pimpl->out_frame);
+        if (ret < 0) {
+            av_frame_free(&pimpl->in_frame);
+            av_packet_unref(pimpl->in_packet);
+            std::cerr << "frame send failed; " << ffmpeg_error_string(ret) << "\n";
+            break;
+        }
+
+        ret = avcodec_receive_packet(pimpl->out_codec_context, pimpl->out_packet);
+        if (ret == AVERROR(EAGAIN)) {
+            av_packet_unref(pimpl->in_packet);
+            break;
+        } else if (ret == AVERROR_EOF) {
+            break;
+        } else if (ret < 0) {
+            av_frame_free(&pimpl->in_frame);
+            av_packet_unref(pimpl->in_packet);
+            std::cerr << "packet recieve failed; " << ffmpeg_error_string(ret) << "\n";
+            break;
+        }
+
+        ret = av_interleaved_write_frame(pimpl->format_out_context, pimpl->out_packet);
+        if (ret < 0) {
+            av_frame_free(&pimpl->in_frame);
+            av_packet_unref(pimpl->in_packet);
+            std::cerr << "write frame failed; " << ffmpeg_error_string(ret) << "\n";
+            break;
+        }
+
+        av_packet_unref(pimpl->in_packet);
+    }
 
 
     std::cout << "encode something";
