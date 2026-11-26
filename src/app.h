@@ -12,6 +12,7 @@ public:
 
     void capture();
     void finish();
+    void encode();
 
 private:
     std::string ffmpeg_error_string(int errnum);

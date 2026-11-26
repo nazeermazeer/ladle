@@ -442,6 +442,10 @@ void App::finish() {
 
 }
 
+void App::encode() {
+    std::cout << "encode something";
+}
+
 App::~App() {
     avformat_close_input(&pimpl->format_in_context);
     avformat_free_context(pimpl->format_in_context);

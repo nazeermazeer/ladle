@@ -1,5 +1,7 @@
 #pragma once
 
+#include <memory>
+
 #ifdef __OBJC__
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 
