@@ -47,7 +47,6 @@ App::App() {
     int ret;
 
     pimpl = std::make_unique<impl>();
-    run();
 
     const AVInputFormat* in_format = av_find_input_format("avfoundation");
     if (!in_format) {
@@ -283,6 +282,7 @@ App::App() {
 
     std::cout << "Press C to clip, or Q to quit...\n";
 
+    run();
 }
 
 void App::capture() {
@@ -438,11 +438,13 @@ void App::finish() {
 }
 
 void App::encode(uint8_t* address, int bytesPerRow, int width, int height) {
-    pimpl->sws_context = sws_getContext(
-        pimpl->in_codec_context->width, pimpl->in_codec_context->height, pimpl->in_codec_context->pix_fmt,
-        pimpl->out_codec_context->width, pimpl->out_codec_context->height, pimpl->out_codec_context->pix_fmt,
-        SWS_BILINEAR, nullptr, nullptr, nullptr
-    );
+    if (!pimpl->sws_context) {
+        pimpl->sws_context = sws_getContext(
+            width, height, AV_PIX_FMT_BGRA,
+            pimpl->out_codec_context->width, pimpl->out_codec_context->height, AV_PIX_FMT_YUV420P,
+            SWS_BILINEAR, nullptr, nullptr, nullptr
+        );
+    }
 
     av_frame_make_writable(pimpl->in_frame);
 

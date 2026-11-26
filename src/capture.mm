@@ -13,6 +13,10 @@
 @implementation Capture;
 
 -(void)run {
+    if (!writer) {
+        writer = std::make_unique<App>();
+    }
+
     if (@available(macOS 12.3, *)) {
         [SCShareableContent 
             getShareableContentExcludingDesktopWindows:YES
