@@ -52,6 +52,14 @@
                     NSLog(@"failed to add audio output; %@", err.localizedDescription);
                     return;
                 }
+
+                [self.stream startCaptureWithCompletionHandler:^(NSError * _Nullable startError) {
+                    if (startError) {
+                        NSLog(@"capture start failed; %@", startError.localizedDescription);
+                    } else {
+                        NSLog(@"capture started");
+                    }
+                }];
             }
         ];
     }
