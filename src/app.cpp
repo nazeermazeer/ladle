@@ -1,4 +1,5 @@
 #include <iostream>
+#include <libavutil/frame.h>
 #include <stdexcept>
 #include <unistd.h>
 #include <Carbon/Carbon.h>
@@ -280,12 +281,6 @@ App::App() {
     pimpl->out_frame->height = pimpl->out_codec_context->height;
     av_frame_get_buffer(pimpl->out_frame, 32);
 
-    pimpl->sws_context = sws_getContext(
-        pimpl->in_codec_context->width, pimpl->in_codec_context->height, pimpl->in_codec_context->pix_fmt,
-        pimpl->out_codec_context->width, pimpl->out_codec_context->height, pimpl->out_codec_context->pix_fmt,
-        SWS_BILINEAR, nullptr, nullptr, nullptr
-    );
-
     std::cout << "Press C to clip, or Q to quit...\n";
 
 }
@@ -442,7 +437,22 @@ void App::finish() {
 
 }
 
-void App::encode() {
+void App::encode(uint8_t* address, int bytesPerRow, int width, int height) {
+    pimpl->sws_context = sws_getContext(
+        pimpl->in_codec_context->width, pimpl->in_codec_context->height, pimpl->in_codec_context->pix_fmt,
+        pimpl->out_codec_context->width, pimpl->out_codec_context->height, pimpl->out_codec_context->pix_fmt,
+        SWS_BILINEAR, nullptr, nullptr, nullptr
+    );
+
+    av_frame_make_writable(pimpl->in_frame);
+
+    const uint8_t* slice[1] = { address };
+    int srcStride[1] = { bytesPerRow };
+    sws_scale(
+        pimpl->sws_context, slice, srcStride, 0, height, pimpl->in_frame->data, pimpl->in_frame->linesize
+    );
+
+
     std::cout << "encode something";
 }
 
@@ -466,7 +476,7 @@ int main() {
             main.finish();
             break;
         } else {
-            main.capture();
+            // main.capture();
         }
     }
     return 0;

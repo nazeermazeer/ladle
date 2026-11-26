@@ -12,7 +12,7 @@ public:
 
     void capture();
     void finish();
-    void encode();
+    void encode(uint8_t* address, int bytesPerRow, int width, int height);
 
 private:
     std::string ffmpeg_error_string(int errnum);
