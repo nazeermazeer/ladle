@@ -16,4 +16,5 @@
 typedef struct objc_object Capture;
 #endif
 
-void run();
+class App;
+void run(App *writer);

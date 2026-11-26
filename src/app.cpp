@@ -281,10 +281,6 @@ App::App(bool capture) {
     av_frame_get_buffer(pimpl->out_frame, 32);
 
     std::cout << "Press C to clip, or Q to quit...\n";
-
-    if (capture) {
-        run();
-    }
 }
 
 void App::capture() {
@@ -508,6 +504,8 @@ App::~App() {
 
 int main() {
     App main(true);
+    run(&main);
+
     while (true) {
         // macOS Virtual Key Code 12 = Q
         if (CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, 12)) {

@@ -2,8 +2,8 @@
 #include <memory>
 #include <string>
 
-#ifndef app
-#define app
+#ifndef ladle
+#define ladle
 
 class App {
 public:

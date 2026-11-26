@@ -6,17 +6,21 @@
 #include "app.h"
 
 @interface Capture () {
-    std::unique_ptr<App> writer;
+    App *writer;
 };
 @end
 
 @implementation Capture;
 
--(void)run {
-    if (!writer) {
-        writer = std::make_unique<App>(false);
+- (instancetype)initWithWriter:(App *)app {
+    self = [super init];
+    if (self) {
+        writer = app;
     }
+    return self;
+}
 
+-(void)run {
     if (@available(macOS 12.3, *)) {
         [SCShareableContent 
             getShareableContentExcludingDesktopWindows:YES
@@ -99,7 +103,7 @@
 
 @end
 
-void run() {
+void run(App *writer) {
     Capture *capture = [[Capture alloc] init];
     [capture run];
 }
