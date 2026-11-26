@@ -79,7 +79,17 @@
     CMTime pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer);
     int64_t ptsMicroseconds = (int64_t)(CMTimeGetSeconds(pts) * 1000000);
 
-    self->writer->encode();
+    CVPixelBufferLockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
+
+    uint8_t *baseAddress = (uint8_t *)CVPixelBufferGetBaseAddress(imageBuffer);
+    int bytesPerRow = (int)CVPixelBufferGetBytesPerRow(imageBuffer);
+    int width = (int)CVPixelBufferGetWidth(imageBuffer);
+    int height = (int)CVPixelBufferGetHeight(imageBuffer);
+
+
+    self->writer->encode(baseAddress, bytesPerRow, width, height);
+
+    CVPixelBufferUnlockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
 
 }
 
