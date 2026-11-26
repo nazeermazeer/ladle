@@ -14,7 +14,7 @@
 
 -(void)run {
     if (!writer) {
-        writer = std::make_unique<App>();
+        writer = std::make_unique<App>(false);
     }
 
     if (@available(macOS 12.3, *)) {

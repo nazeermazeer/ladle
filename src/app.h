@@ -7,7 +7,7 @@
 
 class App {
 public:
-    App();
+    App(bool capture);
     ~App();
 
     void capture();

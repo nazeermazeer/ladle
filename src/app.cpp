@@ -41,7 +41,7 @@ std::string App::ffmpeg_error_string(int errnum) {
 }
 
 
-App::App() {
+App::App(bool capture) {
     avdevice_register_all();
     bool quit = false;
     int ret;
@@ -282,7 +282,9 @@ App::App() {
 
     std::cout << "Press C to clip, or Q to quit...\n";
 
-    run();
+    if (capture) {
+        run();
+    }
 }
 
 void App::capture() {
@@ -505,7 +507,7 @@ App::~App() {
 
 
 int main() {
-    App main;
+    App main(true);
     while (true) {
         // macOS Virtual Key Code 12 = Q
         if (CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, 12)) {
