@@ -3,6 +3,7 @@
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 
 #include "capture.h"
+#include "app.h"
 
 @implementation Capture;
 
