@@ -467,31 +467,33 @@ void App::encode(uint8_t* address, int bytesPerRow, int width, int height, int64
             break;
         }
 
-        ret = avcodec_receive_packet(pimpl->out_codec_context, pimpl->out_packet);
-        if (ret == AVERROR(EAGAIN)) {
+        while (true) {
+            ret = avcodec_receive_packet(pimpl->out_codec_context, pimpl->out_packet);
+            if (ret == AVERROR(EAGAIN)) {
+                av_packet_unref(pimpl->in_packet);
+                break;
+            } else if (ret == AVERROR_EOF) {
+                break;
+            } else if (ret < 0) {
+                av_frame_free(&pimpl->in_frame);
+                av_packet_unref(pimpl->in_packet);
+                std::cerr << "packet recieve failed; " << ffmpeg_error_string(ret) << "\n";
+                break;
+            }
+
+            av_packet_rescale_ts(pimpl->out_packet, pimpl->out_codec_context->time_base, pimpl->out_video_stream->time_base);
+            pimpl->out_packet->stream_index = pimpl->out_video_stream->index;
+
+            ret = av_interleaved_write_frame(pimpl->format_out_context, pimpl->out_packet);
+            if (ret < 0) {
+                av_frame_free(&pimpl->in_frame);
+                av_packet_unref(pimpl->in_packet);
+                std::cerr << "write frame failed; " << ffmpeg_error_string(ret) << "\n";
+                break;
+            }
+
             av_packet_unref(pimpl->in_packet);
-            break;
-        } else if (ret == AVERROR_EOF) {
-            break;
-        } else if (ret < 0) {
-            av_frame_free(&pimpl->in_frame);
-            av_packet_unref(pimpl->in_packet);
-            std::cerr << "packet recieve failed; " << ffmpeg_error_string(ret) << "\n";
-            break;
         }
-
-        av_packet_rescale_ts(pimpl->out_packet, pimpl->out_codec_context->time_base, pimpl->out_video_stream->time_base);
-        pimpl->out_packet->stream_index = pimpl->out_video_stream->index;
-
-        ret = av_interleaved_write_frame(pimpl->format_out_context, pimpl->out_packet);
-        if (ret < 0) {
-            av_frame_free(&pimpl->in_frame);
-            av_packet_unref(pimpl->in_packet);
-            std::cerr << "write frame failed; " << ffmpeg_error_string(ret) << "\n";
-            break;
-        }
-
-        av_packet_unref(pimpl->in_packet);
     }
 
 
