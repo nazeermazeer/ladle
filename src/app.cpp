@@ -1,3 +1,4 @@
+#include <cstdint>
 #include <iostream>
 #include <stdexcept>
 #include <unistd.h>
@@ -76,7 +77,7 @@ App::App(bool capture) {
     
     // get your own url by running "ffmpeg -f avfoundation -list_devices true -i """
     pimpl->format_in_context = nullptr;
-    ret = avformat_open_input(&pimpl->format_in_context, "2", in_format, &options);
+    ret = avformat_open_input(&pimpl->format_in_context, "4", in_format, &options);
     if (ret < 0) {
         av_dict_free(&options);
         avformat_free_context(pimpl->format_in_context);
@@ -436,7 +437,7 @@ void App::finish() {
 
 }
 
-void App::encode(uint8_t* address, int bytesPerRow, int width, int height) {
+void App::encode(uint8_t* address, int bytesPerRow, int width, int height, int64_t time) {
     if (!pimpl->sws_context) {
         pimpl->sws_context = sws_getContext(
             width, height, AV_PIX_FMT_BGRA,
@@ -455,6 +456,9 @@ void App::encode(uint8_t* address, int bytesPerRow, int width, int height) {
 
     int ret;
     while (true) {
+        AVRational timebase = { 1, 1'000'000 };
+        pimpl->out_frame->pts = av_rescale_q(time, timebase, pimpl->out_codec_context->time_base);
+
         ret = avcodec_send_frame(pimpl->out_codec_context, pimpl->out_frame);
         if (ret < 0) {
             av_frame_free(&pimpl->in_frame);
@@ -475,6 +479,9 @@ void App::encode(uint8_t* address, int bytesPerRow, int width, int height) {
             std::cerr << "packet recieve failed; " << ffmpeg_error_string(ret) << "\n";
             break;
         }
+
+        av_packet_rescale_ts(pimpl->out_packet, pimpl->out_codec_context->time_base, pimpl->out_video_stream->time_base);
+        pimpl->out_packet->stream_index = pimpl->out_video_stream->index;
 
         ret = av_interleaved_write_frame(pimpl->format_out_context, pimpl->out_packet);
         if (ret < 0) {

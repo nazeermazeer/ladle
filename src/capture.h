@@ -9,6 +9,7 @@
 -(void)run; 
 @property (nonatomic, strong) SCStream *stream;
 @property (nonatomic, strong) dispatch_queue_t queue;
+@property (nonatomic, assign) CMTime timestart;
 @end
 
 #else

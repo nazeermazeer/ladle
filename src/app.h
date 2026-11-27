@@ -1,4 +1,5 @@
 
+#include <cstdint>
 #include <memory>
 #include <string>
 
@@ -12,7 +13,7 @@ public:
 
     void capture();
     void finish();
-    void encode(uint8_t* address, int bytesPerRow, int width, int height);
+    void encode(uint8_t* address, int bytesPerRow, int width, int height, int64_t time);
 
 private:
     std::string ffmpeg_error_string(int errnum);
