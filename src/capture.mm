@@ -108,9 +108,41 @@
 
 }
 
+- (void)stop {
+    NSError* err = nil;
+    BOOL removed = [self.stream removeStreamOutput:self type:SCStreamOutputTypeScreen error:&err];
+    if (!removed) {
+        NSLog(@"failed to remove video output; %@", err.localizedDescription);
+        return;
+    }
+
+    removed = [self.stream removeStreamOutput:self type:SCStreamOutputTypeAudio error:&err];
+    if (!removed) {
+        NSLog(@"failed to remove audio output; %@", err.localizedDescription);
+        return;
+    }
+
+    [self.stream stopCaptureWithCompletionHandler:^(NSError * _Nullable error) {
+    if (error) {
+        NSLog(@"capture stop failed; %@", error.localizedDescription);
+    } else {
+        NSLog(@"capture stopped");
+    }
+    
+    self.stream = nil;
+}];
+}
+
 @end
+
+Capture *capture = [[Capture alloc] init];
 
 void run(App *writer) {
     Capture *capture = [[Capture alloc] initWithWriter:(writer)];
     [capture run];
+}
+
+void stop(App *writer) {
+    Capture *capture = [[Capture alloc] initWithWriter:(writer)];
+    [capture stop];
 }

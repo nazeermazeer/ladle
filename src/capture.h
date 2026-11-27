@@ -7,6 +7,7 @@
 
 @interface Capture : NSObject <SCStreamDelegate, SCStreamOutput>
 -(void)run; 
+-(void)stop;
 @property (nonatomic, strong) SCStream *stream;
 @property (nonatomic, strong) dispatch_queue_t queue;
 @property (nonatomic, assign) CMTime timestart;
@@ -19,3 +20,4 @@ typedef struct objc_object Capture;
 
 class App;
 void run(App *writer);
+void stop(App *writer);

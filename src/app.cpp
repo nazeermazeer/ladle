@@ -519,6 +519,7 @@ int main() {
     while (true) {
         // macOS Virtual Key Code 12 = Q
         if (CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, 12)) {
+            stop(&main);
             main.finish();
             break;
         } else {
