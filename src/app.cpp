@@ -74,8 +74,9 @@ App::App(bool capture) {
     }
 
     
+    // get your own url by running "ffmpeg -f avfoundation -list_devices true -i """
     pimpl->format_in_context = nullptr;
-    ret = avformat_open_input(&pimpl->format_in_context, "4", in_format, &options);
+    ret = avformat_open_input(&pimpl->format_in_context, "2", in_format, &options);
     if (ret < 0) {
         av_dict_free(&options);
         avformat_free_context(pimpl->format_in_context);
