@@ -21,6 +21,7 @@
 }
 
 -(void)run {
+    self.quit = false;
     if (@available(macOS 12.3, *)) {
         [SCShareableContent 
             getShareableContentExcludingDesktopWindows:YES
@@ -74,6 +75,10 @@
 }
 
 - (void)stream:(SCStream *)stream didOutputSampleBuffer:(CMSampleBufferRef)sampleBuffer ofType:(SCStreamOutputType)type {
+    if (self.quit) {
+        return;
+    }
+    
     if (type != SCStreamOutputTypeScreen) 
         return;
     
@@ -109,6 +114,7 @@
 }
 
 - (void)stop {
+    self.quit = true;
     [self.stream stopCaptureWithCompletionHandler:^(NSError * _Nullable error) {
     if (error) {
         NSLog(@"capture stop failed; %@", error.localizedDescription);
@@ -117,19 +123,19 @@
     }
     
     self.stream = nil;
+    self->writer->finish();
 }];
 }
 
 @end
 
-Capture *capture = [[Capture alloc] init];
+static Capture *capture = nil;
 
 void run(App *writer) {
-    Capture *capture = [[Capture alloc] initWithWriter:(writer)];
+    capture = [[Capture alloc] initWithWriter:(writer)];
     [capture run];
 }
 
 void stop(App *writer) {
-    Capture *capture = [[Capture alloc] initWithWriter:(writer)];
     [capture stop];
 }
