@@ -37,9 +37,38 @@ std::string App::ffmpeg_error_string(int errnum) {
     return std::string(errbuf);
 }
 
+void ffmpeg_callback(void* ptr, int level, const char* fmt, va_list vargs) {
+    if (level > av_log_get_level()) {
+        return;
+    }
+
+    char line[1024];
+    static int print_prefix = 1;
+    av_log_format_line(ptr, level, fmt, vargs, line, sizeof(line), &print_prefix);
+    
+    std::string msg(line);
+    while (!msg.empty() && (msg.back() == '\n' || msg.back() == '\r')) {
+        msg.pop_back();
+    }
+
+    if (level <= AV_LOG_PANIC || level <= AV_LOG_FATAL) {
+        spdlog::critical("ffmpeg: {}", msg);
+    } else if (level <= AV_LOG_ERROR) {
+        spdlog::error("ffmpeg: {}", msg);
+    } else if (level <= AV_LOG_WARNING) {
+        spdlog::warn("ffmpeg: {}", msg);
+    } else if (level <= AV_LOG_INFO) {
+        spdlog::info("ffmpeg: {}", msg);
+    } else if (level <= AV_LOG_VERBOSE || level <= AV_LOG_DEBUG) {
+        spdlog::debug("ffmpeg: {}", msg);
+    } else {
+        spdlog::trace("ffmpeg: {}", msg);
+    }
+}
 
 App::App(bool capture) {
     avdevice_register_all();
+    av_log_set_callback(ffmpeg_callback);
     bool quit = false;
     int ret;
 
