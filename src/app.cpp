@@ -455,46 +455,44 @@ void App::encode(uint8_t* address, int bytesPerRow, int width, int height, int64
     );
 
     int ret;
-    // while (true) {
-        AVRational timebase = { 1, 1'000'000 };
-        pimpl->out_frame->pts = av_rescale_q(time, timebase, pimpl->out_codec_context->time_base);
+    AVRational timebase = { 1, 1'000'000 };
+    pimpl->out_frame->pts = av_rescale_q(time, timebase, pimpl->out_codec_context->time_base);
 
-        ret = avcodec_send_frame(pimpl->out_codec_context, pimpl->out_frame);
+    ret = avcodec_send_frame(pimpl->out_codec_context, pimpl->out_frame);
+    if (ret < 0) {
+        av_frame_free(&pimpl->out_frame);
+        av_packet_unref(pimpl->out_packet);
+        std::cerr << "frame send failed; " << ffmpeg_error_string(ret) << "\n";
+        return;
+    }
+
+    while (true) {
+        ret = avcodec_receive_packet(pimpl->out_codec_context, pimpl->out_packet);
+        if (ret == AVERROR(EAGAIN)) {
+            av_packet_unref(pimpl->out_packet);
+            break;
+        } else if (ret == AVERROR_EOF) {
+            break;
+        } else if (ret < 0) {
+            av_frame_free(&pimpl->out_frame);
+            av_packet_unref(pimpl->out_packet);
+            std::cerr << "packet recieve failed; " << ffmpeg_error_string(ret) << "\n";
+            break;
+        }
+
+        av_packet_rescale_ts(pimpl->out_packet, pimpl->out_codec_context->time_base, pimpl->out_video_stream->time_base);
+        pimpl->out_packet->stream_index = pimpl->out_video_stream->index;
+
+        ret = av_interleaved_write_frame(pimpl->format_out_context, pimpl->out_packet);
         if (ret < 0) {
             av_frame_free(&pimpl->out_frame);
             av_packet_unref(pimpl->out_packet);
-            std::cerr << "frame send failed; " << ffmpeg_error_string(ret) << "\n";
-            return;
+            std::cerr << "write frame failed; " << ffmpeg_error_string(ret) << "\n";
+            break;
         }
 
-        while (true) {
-            ret = avcodec_receive_packet(pimpl->out_codec_context, pimpl->out_packet);
-            if (ret == AVERROR(EAGAIN)) {
-                av_packet_unref(pimpl->out_packet);
-                break;
-            } else if (ret == AVERROR_EOF) {
-                break;
-            } else if (ret < 0) {
-                av_frame_free(&pimpl->out_frame);
-                av_packet_unref(pimpl->out_packet);
-                std::cerr << "packet recieve failed; " << ffmpeg_error_string(ret) << "\n";
-                break;
-            }
-
-            av_packet_rescale_ts(pimpl->out_packet, pimpl->out_codec_context->time_base, pimpl->out_video_stream->time_base);
-            pimpl->out_packet->stream_index = pimpl->out_video_stream->index;
-
-            ret = av_interleaved_write_frame(pimpl->format_out_context, pimpl->out_packet);
-            if (ret < 0) {
-                av_frame_free(&pimpl->out_frame);
-                av_packet_unref(pimpl->out_packet);
-                std::cerr << "write frame failed; " << ffmpeg_error_string(ret) << "\n";
-                break;
-            }
-
-            av_packet_unref(pimpl->out_packet);
-        }
-    // }
+        av_packet_unref(pimpl->out_packet);
+    }
 }
 
 App::~App() {
@@ -517,10 +515,7 @@ int main() {
         // macOS Virtual Key Code 12 = Q
         if (CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, 12)) {
             stop(&main);
-            // main.finish();
             break;
-        } else {
-            // main.capture();
         }
     }
     return 0;
