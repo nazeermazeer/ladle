@@ -69,7 +69,6 @@ void ffmpeg_callback(void* ptr, int level, const char* fmt, va_list vargs) {
 
 App::App(bool capture) {
     avdevice_register_all();
-    av_log_set_callback(ffmpeg_callback);
     bool quit = false;
     int ret;
 
@@ -322,6 +321,10 @@ App::~App() {
 int main() {
     App main(true);
     run(&main);
+
+    av_log_set_level(AV_LOG_WARNING);
+    av_log_set_callback(ffmpeg_callback);
+    spdlog::set_pattern("\033[2m%Y-%m-%d %H:%M:%S.%e\033[22m [%^%l%$] %v");
 
     while (true) {
         // macOS Virtual Key Code 12 = Q
