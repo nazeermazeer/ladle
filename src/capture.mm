@@ -17,6 +17,11 @@
     if (self) {
         writer = app;
     }
+
+    self.queue = dispatch_queue_create(
+        "com.example.ladle.capture",
+        DISPATCH_QUEUE_SERIAL
+    );
     return self;
 }
 
@@ -113,7 +118,7 @@
 
 }
 
-- (void)stop {
+- (void)stop:(dispatch_block_t)completion {
     self.quit = true;
     [self.stream stopCaptureWithCompletionHandler:^(NSError * _Nullable error) {
     if (error) {
@@ -123,7 +128,13 @@
     }
     
     self.stream = nil;
-    self->writer->finish();
+    dispatch_async(self.queue, ^{
+        self->writer->finish();
+
+        if (completion) {
+            completion();
+        }
+    });
 }];
 }
 
@@ -137,5 +148,11 @@ void run(App *writer) {
 }
 
 void stop(App *writer) {
-    [capture stop];
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+
+    [capture stop:^{
+        dispatch_semaphore_signal(done);
+    }];
+
+    dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
 }
