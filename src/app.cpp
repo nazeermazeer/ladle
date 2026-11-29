@@ -170,7 +170,7 @@ void App::encode(uint8_t* address, int bytesPerRow, int width, int height, int64
     if (ret < 0) {
         av_frame_free(&pimpl->out_frame);
         av_packet_unref(pimpl->out_packet);
-        std::cerr << "frame send failed; " << ffmpeg_error_string(ret) << "\n";
+        spdlog::error("frame send failed; {}", ffmpeg_error_string(ret));
         return;
     }
 
@@ -184,7 +184,7 @@ void App::encode(uint8_t* address, int bytesPerRow, int width, int height, int64
         } else if (ret < 0) {
             av_frame_free(&pimpl->out_frame);
             av_packet_unref(pimpl->out_packet);
-            std::cerr << "packet recieve failed; " << ffmpeg_error_string(ret) << "\n";
+            spdlog::error("packet recieve failed; {}", ffmpeg_error_string(ret));
             break;
         }
 
@@ -195,7 +195,7 @@ void App::encode(uint8_t* address, int bytesPerRow, int width, int height, int64
         if (ret < 0) {
             av_frame_free(&pimpl->out_frame);
             av_packet_unref(pimpl->out_packet);
-            std::cerr << "write frame failed; " << ffmpeg_error_string(ret) << "\n";
+            spdlog::error("write frame failed; {}", ffmpeg_error_string(ret));
             break;
         }
 
@@ -214,7 +214,7 @@ void App::finish() {
     } else if (ret < 0) {
         av_frame_free(&pimpl->out_frame);
         av_packet_unref(pimpl->out_packet);
-        std::cerr << "frame flush failed; " << ffmpeg_error_string(ret) << "\n";
+        spdlog::error("frame flush failed; {}", ffmpeg_error_string(ret));
         return;
     }
 
@@ -232,7 +232,7 @@ void App::finish() {
             } else if (ret < 0) {
                 av_frame_free(&pimpl->out_frame);
                 av_packet_unref(pimpl->out_packet);
-                std::cerr << "packet recieve failed; " << ffmpeg_error_string(ret) << "\n";
+                spdlog::error("packet recieve failed; {}", ffmpeg_error_string(ret));
                 break;
             }
         }
@@ -241,7 +241,7 @@ void App::finish() {
         if (ret < 0) {
             av_frame_free(&pimpl->out_frame);
             av_packet_unref(pimpl->out_packet);
-            std::cerr << "write frame failed; " << ffmpeg_error_string(ret) << "\n";
+            spdlog::error("write frame failed; {}", ffmpeg_error_string(ret));
             break;
         }
 
@@ -250,12 +250,12 @@ void App::finish() {
 
     ret = av_interleaved_write_frame(pimpl->format_out_context, nullptr);
     if (ret < 0) {
-        std::cerr << "flush write frame failed; " << ffmpeg_error_string(ret) << "\n";
+        spdlog::error("flush write frame failed; {}", ffmpeg_error_string(ret));
     }
 
     ret = av_write_trailer(pimpl->format_out_context);
     if (ret < 0) {
-        std::cerr << "trailer write failed; " << ffmpeg_error_string(ret) << "\n";
+        spdlog::error("trailer write failed; {}", ffmpeg_error_string(ret));
     }
 
 }
