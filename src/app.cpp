@@ -1,3 +1,4 @@
+#include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <stdexcept>
@@ -47,13 +48,9 @@ App::App(bool capture) {
         throw std::runtime_error("avfoundation unavaliable");
     }
 
-    AVDictionary* options = nullptr;
-
-
     pimpl->format_out_context = nullptr;    
     ret = avformat_alloc_output_context2(&pimpl->format_out_context, NULL, NULL, "output.mp4");
     if (ret < 0) {
-        av_dict_free(&options);
         avformat_free_context(pimpl->format_out_context);
         throw std::runtime_error("opening out device failed; " + ffmpeg_error_string(ret));
     }
@@ -104,7 +101,7 @@ App::App(bool capture) {
         pimpl->out_codec_context->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     }
 
-    ret = avcodec_open2(pimpl->out_codec_context, pimpl->out_codec, &options);
+    ret = avcodec_open2(pimpl->out_codec_context, pimpl->out_codec, NULL);
     if (ret < 0) {
         avformat_free_context(pimpl->format_out_context);
         avcodec_free_context(&pimpl->out_codec_context);
@@ -126,7 +123,7 @@ App::App(bool capture) {
     }
 
     pimpl->out_video_stream->time_base = pimpl->out_codec_context->time_base;
-    ret = avformat_write_header(pimpl->format_out_context, &options);
+    ret = avformat_write_header(pimpl->format_out_context, NULL);
     if (ret < 0) {
         avformat_free_context(pimpl->format_out_context);
         avcodec_free_context(&pimpl->out_codec_context);
