@@ -495,9 +495,6 @@ void App::encode(uint8_t* address, int bytesPerRow, int width, int height, int64
             av_packet_unref(pimpl->out_packet);
         }
     // }
-
-
-    std::cout << "encode something";
 }
 
 App::~App() {
