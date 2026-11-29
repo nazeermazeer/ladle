@@ -49,18 +49,21 @@ App::App(bool capture) {
     ret = avformat_alloc_output_context2(&pimpl->format_out_context, NULL, NULL, "output.mp4");
     if (ret < 0) {
         avformat_free_context(pimpl->format_out_context);
+        spdlog::critical("opening out device failed; {}", ffmpeg_error_string(ret));
         throw std::runtime_error("opening out device failed; " + ffmpeg_error_string(ret));
     }
 
     pimpl->out_video_stream = avformat_new_stream(pimpl->format_out_context, nullptr);
     if (!pimpl->out_video_stream) {
         avformat_free_context(pimpl->format_out_context);
+        spdlog::critical("out screen capture stream could not be opened");
         throw std::runtime_error("out screen capture stream could not be opened");
     }
 
     pimpl->out_codec = avcodec_find_encoder_by_name("libx264");
     if (!pimpl->out_codec) {
         avformat_free_context(pimpl->format_out_context);
+        spdlog::critical("could not find out decoder");
         throw std::runtime_error("could not find out decoder");
     }
 
@@ -68,6 +71,7 @@ App::App(bool capture) {
     if (!pimpl->out_codec_context) {
         avformat_free_context(pimpl->format_out_context);
         avcodec_free_context(&pimpl->out_codec_context);
+        spdlog::critical("out codec retrival failed");
         throw std::runtime_error("out codec retrival failed");
     }
 
@@ -83,6 +87,7 @@ App::App(bool capture) {
     if (ret < 0) {
         avformat_free_context(pimpl->format_out_context);
         avcodec_free_context(&pimpl->out_codec_context);
+        spdlog::critical("medium preset configuration failed; {}", ffmpeg_error_string(ret));
         throw std::runtime_error("medium preset configuration failed" + ffmpeg_error_string(ret));
     }
 
@@ -90,6 +95,7 @@ App::App(bool capture) {
     if (ret < 0) {
         avformat_free_context(pimpl->format_out_context);
         avcodec_free_context(&pimpl->out_codec_context);
+        spdlog::critical("crf configuration failed; {}", ffmpeg_error_string(ret));
         throw std::runtime_error("crf configuration failed; " + ffmpeg_error_string(ret));
     }
 
@@ -102,6 +108,7 @@ App::App(bool capture) {
     if (ret < 0) {
         avformat_free_context(pimpl->format_out_context);
         avcodec_free_context(&pimpl->out_codec_context);
+        spdlog::critical("out context opening failed; {}", ffmpeg_error_string(ret));
         throw std::runtime_error("out context opening failed; " + ffmpeg_error_string(ret));
     }
 
@@ -109,6 +116,7 @@ App::App(bool capture) {
     if (ret < 0) {
         avformat_free_context(pimpl->format_out_context);
         avcodec_free_context(&pimpl->out_codec_context);
+        spdlog::critical("could not set out codec parameters; {}", ffmpeg_error_string(ret));
         throw std::runtime_error("could not set out codec parameters" + ffmpeg_error_string(ret));
     }
 
@@ -116,6 +124,7 @@ App::App(bool capture) {
     if (ret < 0) {
         avformat_free_context(pimpl->format_out_context);
         avcodec_free_context(&pimpl->out_codec_context);
+        spdlog::critical("out file open failed; {}", ffmpeg_error_string(ret));
         throw std::runtime_error("out file open failed; " + ffmpeg_error_string(ret));
     }
 
@@ -124,6 +133,7 @@ App::App(bool capture) {
     if (ret < 0) {
         avformat_free_context(pimpl->format_out_context);
         avcodec_free_context(&pimpl->out_codec_context);
+        spdlog::critical("header write failed; {}", ffmpeg_error_string(ret));
         throw std::runtime_error("header write failed; " + ffmpeg_error_string(ret));
     }
 
@@ -133,6 +143,7 @@ App::App(bool capture) {
     if (!pimpl->out_codec_context) {
         av_packet_free(&pimpl->out_packet);
         avformat_free_context(pimpl->format_out_context);
+        spdlog::critical("out packet allocation failed");
         throw std::runtime_error("out packet allocation failed");
     }
 
