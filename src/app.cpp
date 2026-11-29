@@ -51,7 +51,7 @@ App::App(bool capture) {
 
 
     pimpl->format_out_context = nullptr;    
-    ret = avformat_alloc_output_context2(&pimpl->format_out_context, NULL, NULL, "out.mp4");
+    ret = avformat_alloc_output_context2(&pimpl->format_out_context, NULL, NULL, "output.mp4");
     if (ret < 0) {
         av_dict_free(&options);
         avformat_free_context(pimpl->format_out_context);
