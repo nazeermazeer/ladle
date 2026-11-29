@@ -29,6 +29,7 @@ struct App::impl {
     AVPacket* out_packet;
     AVFrame* out_frame;
     SwsContext* sws_context;
+    bool initialized = false;
 };
 
 std::string App::ffmpeg_error_string(int errnum) {
@@ -104,8 +105,6 @@ App::App(bool capture) {
         throw std::runtime_error("out codec retrival failed");
     }
 
-    pimpl->out_codec_context->width = 1920;
-    pimpl->out_codec_context->height = 1080;
     pimpl->out_codec_context->pix_fmt = AV_PIX_FMT_YUV420P;
     pimpl->out_codec_context->time_base = AVRational{1, 60};
     pimpl->out_codec_context->framerate = AVRational{60, 1};
@@ -133,6 +132,31 @@ App::App(bool capture) {
         pimpl->out_codec_context->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     }
 
+    ret = avio_open(&pimpl->format_out_context->pb, "output.mp4", AVIO_FLAG_WRITE);
+    if (ret < 0) {
+        avformat_free_context(pimpl->format_out_context);
+        avcodec_free_context(&pimpl->out_codec_context);
+        spdlog::critical("out file open failed; {}", ffmpeg_error_string(ret));
+        throw std::runtime_error("out file open failed; " + ffmpeg_error_string(ret));
+    }
+
+
+    pimpl->out_packet = av_packet_alloc();
+    if (!pimpl->out_codec_context) {
+        av_packet_free(&pimpl->out_packet);
+        avformat_free_context(pimpl->format_out_context);
+        spdlog::critical("out packet allocation failed");
+        throw std::runtime_error("out packet allocation failed");
+    }
+
+    std::cout << "Press C to clip, or Q to quit...\n";
+}
+
+void App::initialize(int width, int height) {
+    int ret;
+    pimpl->out_codec_context->width = width;
+    pimpl->out_codec_context->height = height;
+
     ret = avcodec_open2(pimpl->out_codec_context, pimpl->out_codec, NULL);
     if (ret < 0) {
         avformat_free_context(pimpl->format_out_context);
@@ -149,14 +173,6 @@ App::App(bool capture) {
         throw std::runtime_error("could not set out codec parameters" + ffmpeg_error_string(ret));
     }
 
-    ret = avio_open(&pimpl->format_out_context->pb, "output.mp4", AVIO_FLAG_WRITE);
-    if (ret < 0) {
-        avformat_free_context(pimpl->format_out_context);
-        avcodec_free_context(&pimpl->out_codec_context);
-        spdlog::critical("out file open failed; {}", ffmpeg_error_string(ret));
-        throw std::runtime_error("out file open failed; " + ffmpeg_error_string(ret));
-    }
-
     pimpl->out_video_stream->time_base = pimpl->out_codec_context->time_base;
     ret = avformat_write_header(pimpl->format_out_context, NULL);
     if (ret < 0) {
@@ -168,24 +184,20 @@ App::App(bool capture) {
 
     spdlog::info("header write succeeded");
 
-    pimpl->out_packet = av_packet_alloc();
-    if (!pimpl->out_codec_context) {
-        av_packet_free(&pimpl->out_packet);
-        avformat_free_context(pimpl->format_out_context);
-        spdlog::critical("out packet allocation failed");
-        throw std::runtime_error("out packet allocation failed");
-    }
-
     pimpl->out_frame = av_frame_alloc();
     pimpl->out_frame->format = pimpl->out_codec_context->pix_fmt;
     pimpl->out_frame->width = pimpl->out_codec_context->width;
     pimpl->out_frame->height = pimpl->out_codec_context->height;
     av_frame_get_buffer(pimpl->out_frame, 32);
 
-    std::cout << "Press C to clip, or Q to quit...\n";
+    pimpl->initialized = true;
 }
 
 void App::encode(uint8_t* address, int bytesPerRow, int width, int height, int64_t time) {
+    if (!pimpl->initialized) {
+        initialize(width, height);
+    }
+
     if (!pimpl->sws_context) {
         pimpl->sws_context = sws_getContext(
             width, height, AV_PIX_FMT_BGRA,
