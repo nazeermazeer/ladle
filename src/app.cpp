@@ -45,11 +45,6 @@ App::App(bool capture) {
 
     pimpl = std::make_unique<impl>();
 
-    const AVInputFormat* in_format = av_find_input_format("avfoundation");
-    if (!in_format) {
-        throw std::runtime_error("avfoundation unavaliable");
-    }
-
     pimpl->format_out_context = nullptr;    
     ret = avformat_alloc_output_context2(&pimpl->format_out_context, NULL, NULL, "output.mp4");
     if (ret < 0) {
