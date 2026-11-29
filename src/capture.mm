@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #include <cstddef>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
+#include <spdlog/spdlog.h>
 
 #include "capture.h"
 #include "app.h"
@@ -33,7 +34,7 @@
             onScreenWindowsOnly:YES
             completionHandler:^(SCShareableContent * _Nullable content, NSError * _Nullable error) {
                 if (error) {
-                    NSLog(@"Failed to get shareable content: %@", error.localizedDescription);
+                    spdlog::error("failed to get shareable content; {}", [error.localizedDescription UTF8String]);
                     return;
                 }
 
@@ -57,21 +58,21 @@
 
                 BOOL added = [self.stream addStreamOutput:self type:SCStreamOutputTypeScreen sampleHandlerQueue:self.queue error:&err];
                 if (!added) {
-                    NSLog(@"failed to add video output; %@", err.localizedDescription);
+                    spdlog::error("failed to add video output; {}", [err.localizedDescription UTF8String]);
                     return;
                 }
 
                 added = [self.stream addStreamOutput:self type:SCStreamOutputTypeAudio sampleHandlerQueue:self.queue error:&err];
                 if (!added) {
-                    NSLog(@"failed to add audio output; %@", err.localizedDescription);
+                    spdlog::error("failed to add audio output; {}", [err.localizedDescription UTF8String]);
                     return;
                 }
 
                 [self.stream startCaptureWithCompletionHandler:^(NSError * _Nullable startError) {
                     if (startError) {
-                        NSLog(@"capture start failed; %@", startError.localizedDescription);
+                        spdlog::error("capture start failed; {}", [startError.localizedDescription UTF8String]);
                     } else {
-                        NSLog(@"capture started");
+                        spdlog::info("capture started");
                     }
                 }];
             }
@@ -122,9 +123,9 @@
     self.quit = true;
     [self.stream stopCaptureWithCompletionHandler:^(NSError * _Nullable error) {
     if (error) {
-        NSLog(@"capture stop failed; %@", error.localizedDescription);
+        spdlog::error("capture stop failed; {}", [error.localizedDescription UTF8String]);
     } else {
-        NSLog(@"capture stopped");
+        spdlog::info("capture stopped");
     }
     
     self.stream = nil;
