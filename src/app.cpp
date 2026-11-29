@@ -16,6 +16,8 @@ extern "C" {
 #include <libavutil/frame.h>
 }
 
+#include "spdlog/spdlog.h"
+
 #include "capture.h"
 #include "app.h"
 
@@ -130,7 +132,7 @@ App::App(bool capture) {
         throw std::runtime_error("header write failed; " + ffmpeg_error_string(ret));
     }
 
-    std::cout << "header write succeeded\n";
+    spdlog::info("header write succeeded");
 
     pimpl->out_packet = av_packet_alloc();
     if (!pimpl->out_codec_context) {
@@ -207,7 +209,7 @@ void App::encode(uint8_t* address, int bytesPerRow, int width, int height, int64
 }
 
 void App::finish() {
-    std::cout << "Quitting...\n";
+    spdlog::info("user interruption triggered");
 
     int ret = avcodec_send_frame(pimpl->out_codec_context, nullptr);
     if (ret == AVERROR_EOF) {
