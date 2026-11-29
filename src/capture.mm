@@ -27,6 +27,7 @@
 }
 
 -(void)run {
+    spdlog::info("screen capture setup requested");
     self.quit = false;
     if (@available(macOS 12.3, *)) {
         [SCShareableContent 
@@ -38,7 +39,12 @@
                     return;
                 }
 
+                if (!content || content.displays.count == 0) {
+                    spdlog::error("no shareable displays available for capture");
+                }
+
                 SCDisplay *display = content.displays.firstObject;
+                spdlog::info("display selected for capture: width={} height={}", display.width, display.height);
                 SCContentFilter *filter = [[SCContentFilter alloc] initWithDisplay:display excludingWindows:@[]];
 
                 SCStreamConfiguration *config = [[SCStreamConfiguration alloc] init];
@@ -55,6 +61,9 @@
 
                 NSError *err = nil;
                 self.stream = [[SCStream alloc] initWithFilter:filter configuration:config delegate:self];
+                if (!self.stream) {
+                    spdlog::error("failed to create screen capture stream");
+                }
 
                 BOOL added = [self.stream addStreamOutput:self type:SCStreamOutputTypeScreen sampleHandlerQueue:self.queue error:&err];
                 if (!added) {
@@ -77,6 +86,8 @@
                 }];
             }
         ];
+    } else {
+        spdlog::error("screen capture requires macOS 12.3 or newer");
     }
 }
 
@@ -92,10 +103,15 @@
         return;
 
     CVImageBufferRef imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer);
-    if (!imageBuffer) 
+    if (!imageBuffer) {
+        // no image buffer exists (prob due to idle) - stop this frame to prevent errors
         return;
+    }
 
     CMTime pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer);
+    if (CMTIME_IS_INVALID(pts)) {
+        spdlog::warn("screen sample buffer contained an invalid presentation timestamp");
+    }
     if (CMTIME_IS_INVALID(self.timestart)) {
         self.timestart = pts;
     }
@@ -105,12 +121,20 @@
         relativepts, 1'000'000, kCMTimeRoundingMethod_RoundHalfAwayFromZero
     ).value;
 
-    CVPixelBufferLockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
+    CVReturn lockStatus = CVPixelBufferLockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
+    if (lockStatus != kCVReturnSuccess) {
+        spdlog::error("failed to lock captured pixel buffer: status={}", lockStatus);
+    }
 
     uint8_t *baseAddress = (uint8_t *)CVPixelBufferGetBaseAddress(imageBuffer);
     int bytesPerRow = (int)CVPixelBufferGetBytesPerRow(imageBuffer);
     int width = (int)CVPixelBufferGetWidth(imageBuffer);
     int height = (int)CVPixelBufferGetHeight(imageBuffer);
+
+    if (!baseAddress || bytesPerRow <= 0 || width <= 0 || height <= 0) {
+        spdlog::error("invalid captured pixel buffer: address={} stride={} width={} height={}",
+            static_cast<void *>(baseAddress), bytesPerRow, width, height);
+    }
 
 
     self->writer->encode(baseAddress, bytesPerRow, width, height, ptsMicroseconds);
@@ -119,7 +143,16 @@
 
 }
 
+- (void)stream:(SCStream *)stream didStopWithError:(NSError *)error {
+    if (error) {
+        spdlog::error("capture stream stopped unexpectedly; {}", [error.localizedDescription UTF8String]);
+    } else {
+        spdlog::info("capture stream stopped");
+    }
+}
+
 - (void)stop:(dispatch_block_t)completion {
+    spdlog::info("screen capture stop requested");
     self.quit = true;
     [self.stream stopCaptureWithCompletionHandler:^(NSError * _Nullable error) {
     if (error) {
@@ -131,7 +164,6 @@
     self.stream = nil;
     dispatch_async(self.queue, ^{
         self->writer->finish();
-
         if (completion) {
             completion();
         }

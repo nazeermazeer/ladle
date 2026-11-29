@@ -53,21 +53,22 @@ void ffmpeg_callback(void* ptr, int level, const char* fmt, va_list vargs) {
     }
 
     if (level <= AV_LOG_PANIC || level <= AV_LOG_FATAL) {
-        spdlog::critical("ffmpeg: {}", msg);
+        spdlog::critical("(ffmpeg) {}", msg);
     } else if (level <= AV_LOG_ERROR) {
-        spdlog::error("ffmpeg: {}", msg);
+        spdlog::error("(ffmpeg) {}", msg);
     } else if (level <= AV_LOG_WARNING) {
-        spdlog::warn("ffmpeg: {}", msg);
+        spdlog::warn("(ffmpeg) {}", msg);
     } else if (level <= AV_LOG_INFO) {
-        spdlog::info("ffmpeg: {}", msg);
+        spdlog::info("(ffmpeg) {}", msg);
     } else if (level <= AV_LOG_VERBOSE || level <= AV_LOG_DEBUG) {
-        spdlog::debug("ffmpeg: {}", msg);
+        spdlog::debug("(ffmpeg) {}", msg);
     } else {
-        spdlog::trace("ffmpeg: {}", msg);
+        spdlog::trace("(ffmpeg) {}", msg);
     }
 }
 
 App::App(bool capture) {
+    spdlog::info("writing to output.mp4");
     avdevice_register_all();
     bool quit = false;
     int ret;
@@ -138,9 +139,13 @@ App::App(bool capture) {
         spdlog::critical("out file open failed; {}", ffmpeg_error_string(ret));
         throw std::runtime_error("out file open failed; " + ffmpeg_error_string(ret));
     }
+    spdlog::info("output file opened");
 
 
     pimpl->out_packet = av_packet_alloc();
+    if (!pimpl->out_packet) {
+        spdlog::critical("out packet allocation returned null");
+    }
     if (!pimpl->out_codec_context) {
         av_packet_free(&pimpl->out_packet);
         avformat_free_context(pimpl->format_out_context);
@@ -184,12 +189,20 @@ void App::initialize(int width, int height) {
     spdlog::info("header write succeeded");
 
     pimpl->out_frame = av_frame_alloc();
+    if (!pimpl->out_frame) {
+        spdlog::critical("output frame allocation returned null: width={} height={}", width, height);
+    }
     pimpl->out_frame->format = pimpl->out_codec_context->pix_fmt;
     pimpl->out_frame->width = pimpl->out_codec_context->width;
     pimpl->out_frame->height = pimpl->out_codec_context->height;
-    av_frame_get_buffer(pimpl->out_frame, 32);
+    ret = av_frame_get_buffer(pimpl->out_frame, 32);
+    if (ret < 0) {
+        spdlog::error("output frame buffer allocation failed: width={} height={} error={}",
+            width, height, ffmpeg_error_string(ret));
+    }
 
     pimpl->initialized = true;
+    spdlog::info("encoder initialized: width={}, height={}", width, height);
 }
 
 void App::encode(uint8_t* address, int bytesPerRow, int width, int height, int64_t time) {
@@ -203,17 +216,26 @@ void App::encode(uint8_t* address, int bytesPerRow, int width, int height, int64
             pimpl->out_codec_context->width, pimpl->out_codec_context->height, AV_PIX_FMT_YUV420P,
             SWS_BILINEAR, nullptr, nullptr, nullptr
         );
+        if (!pimpl->sws_context) {
+            spdlog::error("pixel format conversion context creation failed: width={} height={}", width, height);
+        }
     }
 
-    av_frame_make_writable(pimpl->out_frame);
+    int ret = av_frame_make_writable(pimpl->out_frame);
+    if (ret < 0) {
+        spdlog::error("output frame is not writable: error={}", ffmpeg_error_string(ret));
+    }
 
     const uint8_t* slice[1] = { address };
     int srcStride[1] = { bytesPerRow };
-    sws_scale(
+    int scaledHeight = sws_scale(
         pimpl->sws_context, slice, srcStride, 0, height, pimpl->out_frame->data, pimpl->out_frame->linesize
     );
+    if (scaledHeight <= 0) {
+        spdlog::error("pixel format conversion produced no output: width={} height={} stride={} result={}",
+            width, height, bytesPerRow, scaledHeight);
+    }
 
-    int ret;
     AVRational timebase = { 1, 1'000'000 };
     pimpl->out_frame->pts = av_rescale_q(time, timebase, pimpl->out_codec_context->time_base);
 
@@ -255,10 +277,11 @@ void App::encode(uint8_t* address, int bytesPerRow, int width, int height, int64
 }
 
 void App::finish() {
-    spdlog::info("user interruption triggered");
+    spdlog::info("finalizing output after user interruption");
 
     int ret = avcodec_send_frame(pimpl->out_codec_context, nullptr);
     if (ret == AVERROR_EOF) {
+        spdlog::warn("encoder was already flushed during finalization");
         av_frame_free(&pimpl->out_frame);
         av_packet_unref(pimpl->out_packet);
         return;
@@ -307,6 +330,8 @@ void App::finish() {
     ret = av_write_trailer(pimpl->format_out_context);
     if (ret < 0) {
         spdlog::error("trailer write failed; {}", ffmpeg_error_string(ret));
+    } else {
+        spdlog::info("output finalized successfully: path=output.mp4");
     }
 
 }
@@ -319,12 +344,14 @@ App::~App() {
 
 
 int main() {
-    App main(true);
-    run(&main);
-
+    spdlog::set_pattern("\033[2m%Y-%m-%d %H:%M:%S.%e\033[22m [%^%l%$] %v");
     av_log_set_level(AV_LOG_WARNING);
     av_log_set_callback(ffmpeg_callback);
-    spdlog::set_pattern("\033[2m%Y-%m-%d %H:%M:%S.%e\033[22m [%^%l%$] %v");
+    spdlog::info("application started");
+
+    App main(true);
+    spdlog::info("starting screen capture");
+    run(&main);
 
     while (true) {
         // macOS Virtual Key Code 12 = Q
@@ -334,5 +361,7 @@ int main() {
         }
         std::this_thread::sleep_for(std::chrono::microseconds(10'000));
     }
+
+    spdlog::info("application stopped");
     return 0;
 }
