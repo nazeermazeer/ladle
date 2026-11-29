@@ -317,6 +317,7 @@ int main() {
             stop(&main);
             break;
         }
+        std::this_thread::sleep_for(std::chrono::microseconds(10'000));
     }
     return 0;
 }
