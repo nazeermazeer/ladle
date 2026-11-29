@@ -90,7 +90,7 @@ App::App(bool capture) {
         throw std::runtime_error("out screen capture stream could not be opened");
     }
 
-    pimpl->out_codec = avcodec_find_encoder_by_name("libx264");
+    pimpl->out_codec = avcodec_find_encoder_by_name("h264_videotoolbox");
     if (!pimpl->out_codec) {
         avformat_free_context(pimpl->format_out_context);
         spdlog::critical("could not find out decoder");
@@ -110,22 +110,6 @@ App::App(bool capture) {
     pimpl->out_codec_context->framerate = AVRational{60, 1};
     pimpl->out_codec_context->bit_rate = 4'000'000;
     pimpl->out_codec_context->gop_size = 12;
-
-    ret = av_opt_set(pimpl->out_codec_context->priv_data, "preset", "medium", 0);
-    if (ret < 0) {
-        avformat_free_context(pimpl->format_out_context);
-        avcodec_free_context(&pimpl->out_codec_context);
-        spdlog::critical("medium preset configuration failed; {}", ffmpeg_error_string(ret));
-        throw std::runtime_error("medium preset configuration failed" + ffmpeg_error_string(ret));
-    }
-
-    ret = av_opt_set(pimpl->out_codec_context->priv_data, "crf", "18", 0);
-    if (ret < 0) {
-        avformat_free_context(pimpl->format_out_context);
-        avcodec_free_context(&pimpl->out_codec_context);
-        spdlog::critical("crf configuration failed; {}", ffmpeg_error_string(ret));
-        throw std::runtime_error("crf configuration failed; " + ffmpeg_error_string(ret));
-    }
 
     // produce global headers if required
     if (pimpl->format_out_context->oformat->flags & AVFMT_GLOBALHEADER) {
@@ -152,8 +136,6 @@ App::App(bool capture) {
         spdlog::critical("out packet allocation failed");
         throw std::runtime_error("out packet allocation failed");
     }
-
-    std::cout << "Press C to clip, or Q to quit...\n";
 }
 
 void App::initialize(int width, int height) {
@@ -228,12 +210,12 @@ void App::encode(uint8_t* address, int bytesPerRow, int width, int height, int64
 
     const uint8_t* slice[1] = { address };
     int srcStride[1] = { bytesPerRow };
-    int scaledHeight = sws_scale(
+    ret = sws_scale(
         pimpl->sws_context, slice, srcStride, 0, height, pimpl->out_frame->data, pimpl->out_frame->linesize
     );
-    if (scaledHeight <= 0) {
+    if (ret <= 0) {
         spdlog::error("pixel format conversion produced no output: width={} height={} stride={} result={}",
-            width, height, bytesPerRow, scaledHeight);
+            width, height, bytesPerRow, ret);
     }
 
     AVRational timebase = { 1, 1'000'000 };
@@ -277,7 +259,7 @@ void App::encode(uint8_t* address, int bytesPerRow, int width, int height, int64
 }
 
 void App::finish() {
-    spdlog::info("finalizing output after user interruption");
+    spdlog::info("user interruption requested");
 
     int ret = avcodec_send_frame(pimpl->out_codec_context, nullptr);
     if (ret == AVERROR_EOF) {
@@ -315,7 +297,7 @@ void App::finish() {
         if (ret < 0) {
             av_frame_free(&pimpl->out_frame);
             av_packet_unref(pimpl->out_packet);
-            spdlog::error("write frame failed; {}", ffmpeg_error_string(ret));
+            spdlog::error("last write frame failed; {}", ffmpeg_error_string(ret));
             break;
         }
 
@@ -331,7 +313,7 @@ void App::finish() {
     if (ret < 0) {
         spdlog::error("trailer write failed; {}", ffmpeg_error_string(ret));
     } else {
-        spdlog::info("output finalized successfully: path=output.mp4");
+        spdlog::info("output written successfully: path=output.mp4");
     }
 
 }
@@ -353,6 +335,7 @@ int main() {
     spdlog::info("starting screen capture");
     run(&main);
 
+    std::cout << "Press C to clip, or Q to quit...\n";
     while (true) {
         // macOS Virtual Key Code 12 = Q
         if (CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, 12)) {
