@@ -323,6 +323,9 @@ void App::finish() {
             }
         }
 
+        av_packet_rescale_ts(pimpl->out_packet, pimpl->out_codec_context->time_base, pimpl->out_video_stream->time_base);
+        pimpl->out_packet->stream_index = pimpl->out_video_stream->index;
+
         ret = av_interleaved_write_frame(pimpl->format_out_context, pimpl->out_packet);
         if (ret < 0) {
             av_frame_free(&pimpl->out_frame);
