@@ -1,6 +1,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <libavutil/pixfmt.h>
 #include <stdexcept>
 #include <unistd.h>
 #include <Carbon/Carbon.h>
@@ -109,6 +110,8 @@ App::App(bool capture) {
     pimpl->out_codec_context->time_base = AVRational{1, 60};
     pimpl->out_codec_context->framerate = AVRational{60, 1};
     pimpl->out_codec_context->gop_size = 12;
+    pimpl->out_codec_context->color_range = AVCOL_RANGE_MPEG;
+    pimpl->out_codec_context->colorspace  = AVCOL_SPC_BT709;
 
     ret = av_opt_set(pimpl->out_codec_context->priv_data,"realtime","1", 0);
     if (ret < 0) {
