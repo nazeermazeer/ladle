@@ -213,6 +213,10 @@ void App::initialize(int width, int height) {
 void App::encode(uint8_t* address, int bytesPerRow, int width, int height, int64_t time) {
     if (!pimpl->initialized) {
         initialize(width, height);
+        double bits_per_pixel = 0.08;
+        double fps = 60.0;
+        int64_t bitrate = width * height * fps * bits_per_pixel;
+        pimpl->out_codec_context->bit_rate = bitrate;
     }
 
     if (!pimpl->sws_context) {
