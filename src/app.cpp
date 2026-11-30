@@ -108,8 +108,31 @@ App::App(bool capture) {
     pimpl->out_codec_context->pix_fmt = AV_PIX_FMT_YUV420P;
     pimpl->out_codec_context->time_base = AVRational{1, 60};
     pimpl->out_codec_context->framerate = AVRational{60, 1};
-    pimpl->out_codec_context->bit_rate = 4'000'000;
     pimpl->out_codec_context->gop_size = 12;
+
+    ret = av_opt_set(pimpl->out_codec_context->priv_data,"realtime","1", 0);
+    if (ret < 0) {
+        avformat_free_context(pimpl->format_out_context);
+        avcodec_free_context(&pimpl->out_codec_context);
+        spdlog::critical("realtime option configuration failed; {}", ffmpeg_error_string(ret));
+        throw std::runtime_error("realtime option configuration failed; {}" + ffmpeg_error_string(ret));
+    }
+
+    ret = av_opt_set(pimpl->out_codec_context->priv_data, "spatial_aq","1", 0);
+    if (ret < 0) {
+        avformat_free_context(pimpl->format_out_context);
+        avcodec_free_context(&pimpl->out_codec_context);
+        spdlog::critical("spatial aq option configuration failed; {}", ffmpeg_error_string(ret));
+        throw std::runtime_error("spatial aq option configuration failed; {}" + ffmpeg_error_string(ret));
+    }
+
+    av_opt_set(pimpl->out_codec_context->priv_data, "prio_speed", "0", 0);
+    if (ret < 0) {
+        avformat_free_context(pimpl->format_out_context);
+        avcodec_free_context(&pimpl->out_codec_context);
+        spdlog::critical("prio speed option configuration failed; {}", ffmpeg_error_string(ret));
+        throw std::runtime_error("prio speed option configuration failed; {}" + ffmpeg_error_string(ret));
+    }
 
     // produce global headers if required
     if (pimpl->format_out_context->oformat->flags & AVFMT_GLOBALHEADER) {
