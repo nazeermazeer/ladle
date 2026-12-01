@@ -99,25 +99,26 @@
     if (!CMSampleBufferDataIsReady(sampleBuffer)) 
         return;
     
+
+    CMTime pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer);
+    if (CMTIME_IS_INVALID(pts)) {
+        spdlog::warn("screen sample buffer contained an invalid presentation timestamp");
+    }
+    if (CMTIME_IS_INVALID(self.timestart)) {
+        self.timestart = pts;
+    }
+
+    CMTime relativepts = CMTimeSubtract(pts, self.timestart);
+    int64_t ptsMicroseconds = CMTimeConvertScale(
+        relativepts, 1'000'000, kCMTimeRoundingMethod_RoundHalfAwayFromZero
+    ).value;
+    
     if (type == SCStreamOutputTypeScreen) {
         CVImageBufferRef imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer);
         if (!imageBuffer) {
             // no image buffer exists (prob due to idle) - stop this frame to prevent errors
             return;
         }
-
-        CMTime pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer);
-        if (CMTIME_IS_INVALID(pts)) {
-            spdlog::warn("screen sample buffer contained an invalid presentation timestamp");
-        }
-        if (CMTIME_IS_INVALID(self.timestart)) {
-            self.timestart = pts;
-        }
-
-        CMTime relativepts = CMTimeSubtract(pts, self.timestart);
-        int64_t ptsMicroseconds = CMTimeConvertScale(
-            relativepts, 1'000'000, kCMTimeRoundingMethod_RoundHalfAwayFromZero
-        ).value;
 
         CVReturn lockStatus = CVPixelBufferLockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
         if (lockStatus != kCVReturnSuccess) {
@@ -145,7 +146,7 @@
 
         if (CMBlockBufferGetDataPointer(audioBuffer, 0, nullptr, &len, &datapointer) == kCMBlockBufferNoErr) {
             CMItemCount numSamples = CMSampleBufferGetNumSamples(sampleBuffer);
-            self->writer->encode(reinterpret_cast<float*>(datapointer), (int)numSamples, ptsMicroseconds);
+            // self->writer->encode(reinterpret_cast<float*>(datapointer), (int)numSamples, ptsMicroseconds);
         }
     }
 }
