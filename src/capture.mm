@@ -138,6 +138,15 @@
         self->writer->encode(baseAddress, bytesPerRow, width, height, ptsMicroseconds);
 
         CVPixelBufferUnlockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
+    } else if (type == SCStreamOutputTypeAudio) {
+        CMBlockBufferRef audioBuffer = CMSampleBufferGetDataBuffer(sampleBuffer);
+        size_t len = 0;
+        char *datapointer = nullptr;
+
+        if (CMBlockBufferGetDataPointer(audioBuffer, 0, nullptr, &len, &datapointer) == kCMBlockBufferNoErr) {
+            CMItemCount numSamples = CMSampleBufferGetNumSamples(sampleBuffer);
+            self->writer->encode(reinterpret_cast<float*>(datapointer), (int)numSamples, ptsMicroseconds);
+        }
     }
 }
 
