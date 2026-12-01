@@ -95,52 +95,50 @@
     if (self.quit) {
         return;
     }
-    
-    if (type != SCStreamOutputTypeScreen) 
-        return;
-    
+
     if (!CMSampleBufferDataIsReady(sampleBuffer)) 
         return;
+    
+    if (type == SCStreamOutputTypeScreen) {
+        CVImageBufferRef imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer);
+        if (!imageBuffer) {
+            // no image buffer exists (prob due to idle) - stop this frame to prevent errors
+            return;
+        }
 
-    CVImageBufferRef imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer);
-    if (!imageBuffer) {
-        // no image buffer exists (prob due to idle) - stop this frame to prevent errors
-        return;
+        CMTime pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer);
+        if (CMTIME_IS_INVALID(pts)) {
+            spdlog::warn("screen sample buffer contained an invalid presentation timestamp");
+        }
+        if (CMTIME_IS_INVALID(self.timestart)) {
+            self.timestart = pts;
+        }
+
+        CMTime relativepts = CMTimeSubtract(pts, self.timestart);
+        int64_t ptsMicroseconds = CMTimeConvertScale(
+            relativepts, 1'000'000, kCMTimeRoundingMethod_RoundHalfAwayFromZero
+        ).value;
+
+        CVReturn lockStatus = CVPixelBufferLockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
+        if (lockStatus != kCVReturnSuccess) {
+            spdlog::error("failed to lock captured pixel buffer: status={}", lockStatus);
+        }
+
+        uint8_t *baseAddress = (uint8_t *)CVPixelBufferGetBaseAddress(imageBuffer);
+        int bytesPerRow = (int)CVPixelBufferGetBytesPerRow(imageBuffer);
+        int width = (int)CVPixelBufferGetWidth(imageBuffer);
+        int height = (int)CVPixelBufferGetHeight(imageBuffer);
+
+        if (!baseAddress || bytesPerRow <= 0 || width <= 0 || height <= 0) {
+            spdlog::error("invalid captured pixel buffer: address={} stride={} width={} height={}",
+                static_cast<void *>(baseAddress), bytesPerRow, width, height);
+        }
+
+
+        self->writer->encode(baseAddress, bytesPerRow, width, height, ptsMicroseconds);
+
+        CVPixelBufferUnlockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
     }
-
-    CMTime pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer);
-    if (CMTIME_IS_INVALID(pts)) {
-        spdlog::warn("screen sample buffer contained an invalid presentation timestamp");
-    }
-    if (CMTIME_IS_INVALID(self.timestart)) {
-        self.timestart = pts;
-    }
-
-    CMTime relativepts = CMTimeSubtract(pts, self.timestart);
-    int64_t ptsMicroseconds = CMTimeConvertScale(
-        relativepts, 1'000'000, kCMTimeRoundingMethod_RoundHalfAwayFromZero
-    ).value;
-
-    CVReturn lockStatus = CVPixelBufferLockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
-    if (lockStatus != kCVReturnSuccess) {
-        spdlog::error("failed to lock captured pixel buffer: status={}", lockStatus);
-    }
-
-    uint8_t *baseAddress = (uint8_t *)CVPixelBufferGetBaseAddress(imageBuffer);
-    int bytesPerRow = (int)CVPixelBufferGetBytesPerRow(imageBuffer);
-    int width = (int)CVPixelBufferGetWidth(imageBuffer);
-    int height = (int)CVPixelBufferGetHeight(imageBuffer);
-
-    if (!baseAddress || bytesPerRow <= 0 || width <= 0 || height <= 0) {
-        spdlog::error("invalid captured pixel buffer: address={} stride={} width={} height={}",
-            static_cast<void *>(baseAddress), bytesPerRow, width, height);
-    }
-
-
-    self->writer->encode(baseAddress, bytesPerRow, width, height, ptsMicroseconds);
-
-    CVPixelBufferUnlockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
-
 }
 
 - (void)stream:(SCStream *)stream didStopWithError:(NSError *)error {
