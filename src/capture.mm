@@ -146,7 +146,7 @@
 
         if (CMBlockBufferGetDataPointer(audioBuffer, 0, nullptr, &len, &datapointer) == kCMBlockBufferNoErr) {
             CMItemCount numSamples = CMSampleBufferGetNumSamples(sampleBuffer);
-            // self->writer->encode(reinterpret_cast<float*>(datapointer), (int)numSamples, ptsMicroseconds);
+            self->writer->encode_audio(reinterpret_cast<float*>(datapointer), (int)numSamples, ptsMicroseconds);
         }
     }
 }

@@ -288,6 +288,10 @@ void App::encode_video(uint8_t* address, int bytesPerRow, int width, int height,
     }
 }
 
+void App::encode_audio(float* address, int samples, int64_t time) {
+
+}
+
 void App::finish() {
     spdlog::info("user interruption requested");
 
