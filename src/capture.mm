@@ -136,7 +136,7 @@
         }
 
 
-        self->writer->encode(baseAddress, bytesPerRow, width, height, ptsMicroseconds);
+        self->writer->encode_video(baseAddress, bytesPerRow, width, height, ptsMicroseconds);
 
         CVPixelBufferUnlockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
     } else if (type == SCStreamOutputTypeAudio) {

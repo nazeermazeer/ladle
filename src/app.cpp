@@ -213,7 +213,7 @@ void App::initialize(int width, int height) {
     spdlog::info("encoder initialized: width={}, height={}", width, height);
 }
 
-void App::encode(uint8_t* address, int bytesPerRow, int width, int height, int64_t time) {
+void App::encode_video(uint8_t* address, int bytesPerRow, int width, int height, int64_t time) {
     if (!pimpl->initialized) {
         initialize(width, height);
         double bits_per_pixel = 0.08;
