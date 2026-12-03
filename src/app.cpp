@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <iostream>
 #include <libavutil/pixfmt.h>
+#include <libavutil/samplefmt.h>
 #include <stdexcept>
 #include <unistd.h>
 #include <Carbon/Carbon.h>
@@ -15,6 +16,7 @@ extern "C" {
 #include <libavcodec/packet.h>
 #include <libavformat/avformat.h>
 #include <libavutil/frame.h>
+#include <libswresample/swresample.h>
 }
 
 #include "spdlog/spdlog.h"
@@ -30,6 +32,7 @@ struct App::impl {
     AVPacket* out_packet;
     AVFrame* out_frame;
     SwsContext* sws_context;
+    SwrContext* swr_context;
     bool initialized = false;
 };
 
@@ -162,6 +165,10 @@ App::App(bool capture) {
         spdlog::critical("out packet allocation failed");
         throw std::runtime_error("out packet allocation failed");
     }
+
+    pimpl->swr_context = nullptr;
+    AVChannelLayout ch_layout = AV_CHANNEL_LAYOUT_STEREO;
+    swr_alloc_set_opts2(&pimpl->swr_context, &pimpl->out_codec_context->ch_layout, pimpl->out_codec_context->sample_fmt, &pimpl->out_codec_context->sample_rate, ch_layout, AV_SAMPLE_FMT_FLTP, 48000, 0, nullptr);    
 }
 
 void App::initialize(int width, int height) {
