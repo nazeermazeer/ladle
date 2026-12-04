@@ -168,7 +168,11 @@ App::App(bool capture) {
 
     pimpl->swr_context = nullptr;
     AVChannelLayout ch_layout = AV_CHANNEL_LAYOUT_STEREO;
-    swr_alloc_set_opts2(&pimpl->swr_context, &pimpl->out_codec_context->ch_layout, pimpl->out_codec_context->sample_fmt, &pimpl->out_codec_context->sample_rate, ch_layout, AV_SAMPLE_FMT_FLTP, 48000, 0, nullptr);    
+    swr_alloc_set_opts2(
+        &pimpl->swr_context, &pimpl->out_codec_context->ch_layout, pimpl->out_codec_context->sample_fmt, 
+        pimpl->out_codec_context->sample_rate, &ch_layout, 
+        AV_SAMPLE_FMT_FLTP, 48000, 0, nullptr
+    );    
 }
 
 void App::initialize(int width, int height) {
