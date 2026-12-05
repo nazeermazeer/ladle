@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <CoreMedia/CoreMedia.h>
 
 #ifndef ladle
 #define ladle
@@ -15,7 +16,7 @@ public:
     void capture();
     void finish();
     void encode_video(uint8_t* address, int bytesPerRow, int width, int height, int64_t time);
-    void encode_audio(float* address, int samples, int64_t time);
+    void encode_audio(CMSampleBufferRef buffer);
 
 private:
     std::string ffmpeg_error_string(int errnum);

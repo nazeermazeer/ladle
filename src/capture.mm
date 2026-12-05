@@ -131,8 +131,10 @@
         int height = (int)CVPixelBufferGetHeight(imageBuffer);
 
         if (!baseAddress || bytesPerRow <= 0 || width <= 0 || height <= 0) {
-            spdlog::error("invalid captured pixel buffer: address={} stride={} width={} height={}",
-                static_cast<void *>(baseAddress), bytesPerRow, width, height);
+            spdlog::error(
+                "invalid captured pixel buffer: address={} stride={} width={} height={}",
+                static_cast<void *>(baseAddress), bytesPerRow, width, height
+            );
         }
 
 
@@ -146,7 +148,7 @@
 
         if (CMBlockBufferGetDataPointer(audioBuffer, 0, nullptr, &len, &datapointer) == kCMBlockBufferNoErr) {
             CMItemCount numSamples = CMSampleBufferGetNumSamples(sampleBuffer);
-            self->writer->encode_audio(reinterpret_cast<float*>(datapointer), (int)numSamples, ptsMicroseconds);
+            self->writer->encode_audio(sampleBuffer);
         }
     }
 }

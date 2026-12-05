@@ -17,6 +17,7 @@ extern "C" {
 #include <libavformat/avformat.h>
 #include <libavutil/frame.h>
 #include <libswresample/swresample.h>
+#include <libavutil/audio_fifo.h>
 }
 
 #include "spdlog/spdlog.h"
@@ -41,6 +42,8 @@ struct App::impl {
     AVCodecContext* audio_codec_context;
     AVPacket* audio_packet;
     int64_t audio_pts = 0;
+    AVAudioFifo* fifo = nullptr;
+
     bool initialized = false;
 };
 
@@ -349,8 +352,59 @@ void App::encode_video(uint8_t* address, int bytesPerRow, int width, int height,
     }
 }
 
-void App::encode_audio(float* address, int samples, int64_t time) {
+void App::encode_audio(CMSampleBufferRef buffer) {
+    if (!pimpl->initialized) {
+        spdlog::warn("encoder not yet initialized for audio muxing");
+        return;
+    }
 
+    if (CMSampleBufferDataIsReady(buffer)) {
+        return;
+    }
+
+    CMTime pts = CMSampleBufferGetPresentationTimeStamp(buffer);
+    int ret;
+
+    CMBlockBufferRef blockBuffer = nullptr;
+    AudioBufferList abl;
+    OSStatus status = CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
+        buffer, nullptr, &abl, sizeof(abl), nullptr, nullptr,
+        kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment, &blockBuffer
+    );
+    if (status != noErr) {
+        spdlog::error("audio encoding stopped due to error: {}", std::system_category().message(status));
+        return;
+    }
+
+    int in_samples = (int)CMSampleBufferGetNumSamples(buffer);
+
+    const uint8_t* in_data[2] = {
+        (const uint8_t*)abl.mBuffers[0].mData,
+        abl.mNumberBuffers > 1 ? (const uint8_t*)abl.mBuffers[1].mData : nullptr
+    };
+
+    uint8_t** converted_data = nullptr;
+    av_samples_alloc_array_and_samples(
+        &converted_data, nullptr, pimpl->out_codec_context->ch_layout.nb_channels,
+        in_samples, pimpl->out_codec_context->sample_fmt, 0
+    );
+
+    int out_samples = swr_convert(pimpl->swr_context, converted_data, in_samples, in_data, in_samples);
+    ret = av_audio_fifo_realloc(pimpl->fifo, av_audio_fifo_size(pimpl->fifo) + out_samples);
+    if (ret < 0) {
+        spdlog::error("error allocating first in first out audio buffer; {}", ffmpeg_error_string(ret));
+        return;
+    }
+
+    ret = av_audio_fifo_write(pimpl->fifo, (void**)converted_data, out_samples);
+    if (ret < 0) {
+        spdlog::error("error writing first in first out audio buffer; {}", ffmpeg_error_string(ret));
+        return;
+    }
+
+    av_freep(&converted_data[0]);
+    av_freep(&converted_data);
+    CFRelease(blockBuffer);
 }
 
 void App::finish() {
