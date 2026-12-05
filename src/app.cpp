@@ -1,8 +1,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
-#include <libavutil/pixfmt.h>
-#include <libavutil/samplefmt.h>
 #include <stdexcept>
 #include <unistd.h>
 #include <Carbon/Carbon.h>
@@ -18,6 +16,8 @@ extern "C" {
 #include <libavutil/frame.h>
 #include <libswresample/swresample.h>
 #include <libavutil/audio_fifo.h>
+#include <libavutil/pixfmt.h>
+#include <libavutil/samplefmt.h>
 }
 
 #include "spdlog/spdlog.h"
