@@ -33,6 +33,14 @@ struct App::impl {
     AVFrame* out_frame;
     SwsContext* sws_context;
     SwrContext* swr_context;
+
+    AVStream* out_audio_stream;
+    AVCodecContext* out_audio_context;
+    AVStream* audio_stream;
+    const AVCodec* audio_codec;
+    AVCodecContext* audio_codec_context;
+    AVPacket* audio_packet;
+    int64_t audio_pts = 0;
     bool initialized = false;
 };
 
@@ -108,6 +116,15 @@ App::App(bool capture) {
         spdlog::critical("out codec retrival failed");
         throw std::runtime_error("out codec retrival failed");
     }
+       
+    pimpl->audio_codec_context = avcodec_alloc_context3(pimpl->audio_codec);
+    if (!pimpl->audio_codec_context) {
+        avformat_free_context(pimpl->format_out_context);
+        avcodec_free_context(&pimpl->out_codec_context);
+        avcodec_free_context(&pimpl->audio_codec_context);
+        spdlog::critical("out codec retrival failed");
+        throw std::runtime_error("out codec retrival failed");
+    }
 
     pimpl->out_codec_context->pix_fmt = AV_PIX_FMT_YUV420P;
     pimpl->out_codec_context->time_base = AVRational{1, 60};
@@ -116,7 +133,22 @@ App::App(bool capture) {
     pimpl->out_codec_context->color_range = AVCOL_RANGE_MPEG;
     pimpl->out_codec_context->colorspace  = AVCOL_SPC_BT709;
 
-    ret = av_opt_set(pimpl->out_codec_context->priv_data,"realtime","1", 0);
+    pimpl->audio_codec = avcodec_find_encoder(AV_CODEC_ID_AAC);
+    pimpl->audio_stream = avformat_new_stream(pimpl->format_out_context, pimpl->audio_codec);
+    pimpl->audio_stream->time_base = pimpl->audio_codec_context->time_base;
+
+    pimpl->audio_codec_context->sample_rate = 48000;
+    pimpl->audio_codec_context->sample_fmt = AV_SAMPLE_FMT_FLTP;
+    pimpl->audio_codec_context->bit_rate = 128000;
+    pimpl->audio_codec_context->time_base = AVRational{1, 48000};
+
+    if (pimpl->format_out_context->oformat->flags & AVFMT_GLOBALHEADER) {
+        pimpl->audio_codec_context->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+    }
+
+    av_channel_layout_default(&pimpl->audio_codec_context->ch_layout, 2);
+
+    ret = av_opt_set(pimpl->out_codec_context->priv_data, "realtime", "1", 0);
     if (ret < 0) {
         avformat_free_context(pimpl->format_out_context);
         avcodec_free_context(&pimpl->out_codec_context);
@@ -171,7 +203,7 @@ App::App(bool capture) {
     swr_alloc_set_opts2(
         &pimpl->swr_context, &pimpl->out_codec_context->ch_layout, pimpl->out_codec_context->sample_fmt, 
         pimpl->out_codec_context->sample_rate, &ch_layout, 
-        AV_SAMPLE_FMT_FLTP, 48000, 0, nullptr
+        AV_SAMPLE_FMT_FLT, 48000, 0, nullptr
     );    
 }
 
@@ -188,6 +220,15 @@ void App::initialize(int width, int height) {
         throw std::runtime_error("out context opening failed; " + ffmpeg_error_string(ret));
     }
 
+    ret = avcodec_open2(pimpl->audio_codec_context, pimpl->audio_codec, nullptr);
+    if (ret < 0) {
+        avformat_free_context(pimpl->format_out_context);
+        avcodec_free_context(&pimpl->out_codec_context);
+        spdlog::critical("audio context opening failed; {}", ffmpeg_error_string(ret));
+        throw std::runtime_error("audio context opening failed; " + ffmpeg_error_string(ret));
+    }
+
+
     ret = avcodec_parameters_from_context(pimpl->out_video_stream->codecpar, pimpl->out_codec_context);
     if (ret < 0) {
         avformat_free_context(pimpl->format_out_context);
@@ -195,6 +236,15 @@ void App::initialize(int width, int height) {
         spdlog::critical("could not set out codec parameters; {}", ffmpeg_error_string(ret));
         throw std::runtime_error("could not set out codec parameters" + ffmpeg_error_string(ret));
     }
+
+    ret = avcodec_parameters_from_context(pimpl->audio_stream->codecpar, pimpl->audio_codec_context); 
+    if (ret < 0) {
+        avformat_free_context(pimpl->format_out_context);
+        avcodec_free_context(&pimpl->out_codec_context);
+        spdlog::critical("could not set out audio parameters; {}", ffmpeg_error_string(ret));
+        throw std::runtime_error("could not set out audio parameters" + ffmpeg_error_string(ret));
+    }
+
 
     pimpl->out_video_stream->time_base = pimpl->out_codec_context->time_base;
     ret = avformat_write_header(pimpl->format_out_context, NULL);
