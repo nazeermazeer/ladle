@@ -44,6 +44,8 @@ struct App::impl {
     int64_t audio_pts = 0;
     AVAudioFifo* fifo = nullptr;
 
+    std::mutex mux_mutex;
+
     bool initialized = false;
 };
 
@@ -405,6 +407,39 @@ void App::encode_audio(CMSampleBufferRef buffer) {
     av_freep(&converted_data[0]);
     av_freep(&converted_data);
     CFRelease(blockBuffer);
+
+    const int frame_size = pimpl->out_codec_context->frame_size;
+
+    while (av_audio_fifo_size(pimpl->fifo) >= frame_size) {
+        AVFrame* frame = av_frame_alloc();
+        frame->nb_samples = frame_size;
+        av_channel_layout_copy(&frame->ch_layout, &pimpl->out_codec_context->ch_layout);
+        frame->format = pimpl->out_codec_context->sample_fmt;
+        frame->sample_rate = pimpl->out_codec_context->sample_rate;
+        av_frame_get_buffer(frame, 0);
+
+        if (av_audio_fifo_read(pimpl->fifo, (void**)frame->data, frame_size) < frame_size) {
+            av_frame_free(&frame);
+            break;
+        }
+
+        frame->pts = pimpl->audio_pts;
+        pimpl->audio_pts += frame_size;
+
+        if (avcodec_send_frame(pimpl->out_codec_context, frame) >= 0) {
+            AVPacket* pkt = av_packet_alloc();
+            while (avcodec_receive_packet(pimpl->out_codec_context, pkt) >= 0) {
+                av_packet_rescale_ts(pkt, pimpl->out_codec_context->time_base, pimpl->out_audio_stream->time_base);
+                pkt->stream_index = pimpl->out_audio_stream->index;
+
+                std::lock_guard<std::mutex> lock(pimpl->mux_mutex);
+                av_interleaved_write_frame(pimpl->format_out_context, pkt);
+                av_packet_unref(pkt);
+            }
+            av_packet_free(&pkt);
+        }
+        av_frame_free(&frame);
+    }
 }
 
 void App::finish() {
