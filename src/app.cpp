@@ -205,11 +205,17 @@ App::App(bool capture) {
 
     pimpl->swr_context = nullptr;
     AVChannelLayout ch_layout = AV_CHANNEL_LAYOUT_STEREO;
-    swr_alloc_set_opts2(
+    ret = swr_alloc_set_opts2(
         &pimpl->swr_context, &pimpl->out_codec_context->ch_layout, pimpl->out_codec_context->sample_fmt, 
         pimpl->out_codec_context->sample_rate, &ch_layout, 
         AV_SAMPLE_FMT_FLT, 48000, 0, nullptr
-    );    
+    );  
+    if (ret < 0) {
+        av_packet_free(&pimpl->out_packet);
+        avformat_free_context(pimpl->format_out_context);
+        spdlog::critical("swr option configuration failed");
+        throw std::runtime_error("swr option configuration failed");
+    }  
 }
 
 void App::initialize(int width, int height) {
