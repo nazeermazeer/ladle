@@ -374,7 +374,7 @@ void App::encode_audio(CMSampleBufferRef buffer) {
         kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment, &blockBuffer
     );
     if (status != noErr) {
-        spdlog::error("audio encoding stopped due to error: {}", std::system_category().message(status));
+        spdlog::error("audio encoding stopped due to error; os error code {}", status);
         return;
     }
 
