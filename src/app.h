@@ -16,7 +16,7 @@ public:
     void capture();
     void finish();
     void encode_video(uint8_t* address, int bytesPerRow, int width, int height, int64_t time);
-    void encode_audio(CMSampleBufferRef buffer);
+    void encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl);
 
 private:
     std::string ffmpeg_error_string(int errnum);

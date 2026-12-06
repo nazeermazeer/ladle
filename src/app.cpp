@@ -354,7 +354,7 @@ void App::encode_video(uint8_t* address, int bytesPerRow, int width, int height,
     }
 }
 
-void App::encode_audio(CMSampleBufferRef buffer) {
+void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
     if (!pimpl->initialized) {
         spdlog::warn("encoder not yet initialized for audio muxing");
         return;
@@ -367,22 +367,11 @@ void App::encode_audio(CMSampleBufferRef buffer) {
     CMTime pts = CMSampleBufferGetPresentationTimeStamp(buffer);
     int ret;
 
-    CMBlockBufferRef blockBuffer = nullptr;
-    AudioBufferList abl;
-    OSStatus status = CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
-        buffer, nullptr, &abl, sizeof(abl), nullptr, nullptr,
-        kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment, &blockBuffer
-    );
-    if (status != noErr) {
-        spdlog::error("audio encoding stopped due to error; os error code {}", status);
-        return;
-    }
-
     int in_samples = (int)CMSampleBufferGetNumSamples(buffer);
 
     const uint8_t* in_data[2] = {
-        (const uint8_t*)abl.mBuffers[0].mData,
-        abl.mNumberBuffers > 1 ? (const uint8_t*)abl.mBuffers[1].mData : nullptr
+        (const uint8_t*)abl->mBuffers[0].mData,
+        abl->mNumberBuffers > 1 ? (const uint8_t*)abl->mBuffers[1].mData : nullptr
     };
 
     uint8_t** converted_data = nullptr;
@@ -406,7 +395,6 @@ void App::encode_audio(CMSampleBufferRef buffer) {
 
     av_freep(&converted_data[0]);
     av_freep(&converted_data);
-    CFRelease(blockBuffer);
 
     const int frame_size = pimpl->out_codec_context->frame_size;
 
