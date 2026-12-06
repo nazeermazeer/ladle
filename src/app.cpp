@@ -416,11 +416,13 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
 
     uint8_t** converted_data = nullptr;
     av_samples_alloc_array_and_samples(
-        &converted_data, nullptr, pimpl->out_codec_context->ch_layout.nb_channels,
-        in_samples, pimpl->out_codec_context->sample_fmt, 0
+        &converted_data, nullptr, pimpl->audio_codec_context->ch_layout.nb_channels,
+        in_samples, pimpl->audio_codec_context->sample_fmt, 0
     );
 
     int out_samples = swr_convert(pimpl->swr_context, converted_data, in_samples, in_data, in_samples);
+    pimpl->fifo = av_audio_fifo_alloc(pimpl->audio_codec_context->sample_fmt, pimpl->audio_codec_context->ch_layout.nb_channels, in_samples);
+
     ret = av_audio_fifo_realloc(pimpl->fifo, av_audio_fifo_size(pimpl->fifo) + out_samples);
     if (ret < 0) {
         spdlog::error("error allocating first in first out audio buffer; {}", ffmpeg_error_string(ret));
