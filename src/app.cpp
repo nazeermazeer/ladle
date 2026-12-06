@@ -18,6 +18,8 @@ extern "C" {
 #include <libavutil/audio_fifo.h>
 #include <libavutil/pixfmt.h>
 #include <libavutil/samplefmt.h>
+#include <CoreMedia/CoreMedia.h>
+#include <libavutil/channel_layout.h>
 }
 
 #include "spdlog/spdlog.h"
@@ -46,7 +48,8 @@ struct App::impl {
 
     std::mutex mux_mutex;
 
-    bool initialized = false;
+    bool video_initialized = false;
+    bool audio_initialized = false;
 };
 
 std::string App::ffmpeg_error_string(int errnum) {
@@ -201,20 +204,6 @@ App::App(bool capture) {
         avformat_free_context(pimpl->format_out_context);
         spdlog::critical("out packet allocation failed");
         throw std::runtime_error("out packet allocation failed");
-    }
-
-    pimpl->swr_context = nullptr;
-    AVChannelLayout ch_layout = AV_CHANNEL_LAYOUT_STEREO;
-    ret = swr_alloc_set_opts2(
-        &pimpl->swr_context, &pimpl->out_codec_context->ch_layout, pimpl->out_codec_context->sample_fmt, 
-        pimpl->out_codec_context->sample_rate, &ch_layout, 
-        AV_SAMPLE_FMT_FLT, 48000, 0, nullptr
-    );  
-    if (ret < 0) {
-        av_packet_free(&pimpl->out_packet);
-        avformat_free_context(pimpl->format_out_context);
-        spdlog::critical("swr option configuration failed; {}", ffmpeg_error_string(ret));
-        throw std::runtime_error("swr option configuration failed; " + ffmpeg_error_string(ret));
     }  
 }
 
@@ -281,12 +270,12 @@ void App::initialize(int width, int height) {
             width, height, ffmpeg_error_string(ret));
     }
 
-    pimpl->initialized = true;
+    pimpl->video_initialized = true;
     spdlog::info("encoder initialized: width={}, height={}", width, height);
 }
 
 void App::encode_video(uint8_t* address, int bytesPerRow, int width, int height, int64_t time) {
-    if (!pimpl->initialized) {
+    if (!pimpl->video_initialized) {
         initialize(width, height);
         double bits_per_pixel = 0.08;
         double fps = 60.0;
@@ -361,9 +350,43 @@ void App::encode_video(uint8_t* address, int bytesPerRow, int width, int height,
 }
 
 void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
-    if (!pimpl->initialized) {
-        spdlog::warn("encoder not yet initialized for audio muxing");
+    if (!pimpl->video_initialized) {
+        spdlog::warn("video encoder not yet initialized for audio muxing");
         return;
+    }
+    if (!pimpl->audio_initialized) {
+        pimpl->swr_context = nullptr;
+        AVChannelLayout ch_layout = AV_CHANNEL_LAYOUT_STEREO;
+
+        CMFormatDescriptionRef format = CMSampleBufferGetFormatDescription(buffer);
+        const AudioStreamBasicDescription* asbd = CMAudioFormatDescriptionGetStreamBasicDescription((CMAudioFormatDescriptionRef)format);
+        int sample_rate = asbd->mSampleRate;
+        int input_channels = asbd->mChannelsPerFrame;
+        AVChannelLayout input_layout;
+        av_channel_layout_default(&input_layout, input_channels);
+
+        AVSampleFormat input_fmt;
+        bool non_interleaved = (asbd->mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0;
+        if ((asbd->mFormatFlags & kAudioFormatFlagIsFloat) && asbd->mBitsPerChannel == 32) {
+            input_fmt = non_interleaved ? AV_SAMPLE_FMT_FLTP : AV_SAMPLE_FMT_FLT;
+        } else if ((asbd->mFormatFlags & kAudioFormatFlagIsSignedInteger) && asbd->mBitsPerChannel == 16) {
+            input_fmt = non_interleaved ? AV_SAMPLE_FMT_S16P : AV_SAMPLE_FMT_S16;
+        } else {
+            spdlog::error("unsupported input format");
+            return;
+        }
+
+        int ret = swr_alloc_set_opts2(
+            &pimpl->swr_context, &pimpl->audio_codec_context->ch_layout, pimpl->audio_codec_context->sample_fmt, 
+            pimpl->out_codec_context->sample_rate, &ch_layout, 
+            input_fmt, sample_rate, 0, nullptr
+        );  
+        if (ret < 0) {
+            av_packet_free(&pimpl->out_packet);
+            avformat_free_context(pimpl->format_out_context);
+            spdlog::critical("swr option configuration failed; {}", ffmpeg_error_string(ret));
+            throw std::runtime_error("swr option configuration failed; " + ffmpeg_error_string(ret));
+        }
     }
 
     if (!CMSampleBufferDataIsReady(buffer)) {
