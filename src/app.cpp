@@ -490,22 +490,19 @@ void App::finish() {
 
     while (true) {
         ret = avcodec_receive_packet(pimpl->out_codec_context, pimpl->out_packet);
-        if (ret == AVERROR_EOF) {
-            ret = avcodec_receive_packet(pimpl->out_codec_context, pimpl->out_packet);
-            if (ret == AVERROR(EAGAIN)) {
-                av_packet_unref(pimpl->out_packet);
-                break;
-            } else if (ret == AVERROR_EOF) {
-                av_frame_free(&pimpl->out_frame);
-                av_packet_unref(pimpl->out_packet);
-                break;
-            } else if (ret < 0) {
-                av_frame_free(&pimpl->out_frame);
-                av_packet_unref(pimpl->out_packet);
-                spdlog::error("packet recieve failed; {}", ffmpeg_error_string(ret));
-                break;
-            }
+        if (ret == AVERROR(EAGAIN)) {
+            continue;
+        } else if (ret == AVERROR_EOF) {
+            av_frame_free(&pimpl->out_frame);
+            av_packet_unref(pimpl->out_packet);
+            break;
+        } else if (ret < 0) {
+            av_frame_free(&pimpl->out_frame);
+            av_packet_unref(pimpl->out_packet);
+            spdlog::error("packet recieve failed; {}", ffmpeg_error_string(ret));
+            break;
         }
+
 
         av_packet_rescale_ts(pimpl->out_packet, pimpl->out_codec_context->time_base, pimpl->out_video_stream->time_base);
         pimpl->out_packet->stream_index = pimpl->out_video_stream->index;
