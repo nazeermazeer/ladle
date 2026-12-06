@@ -360,7 +360,7 @@ void App::encode_audio(CMSampleBufferRef buffer) {
         return;
     }
 
-    if (CMSampleBufferDataIsReady(buffer)) {
+    if (!CMSampleBufferDataIsReady(buffer)) {
         return;
     }
 
