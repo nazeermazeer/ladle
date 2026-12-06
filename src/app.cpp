@@ -438,7 +438,7 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
     av_freep(&converted_data[0]);
     av_freep(&converted_data);
 
-    const int frame_size = pimpl->out_codec_context->frame_size;
+    const int frame_size = pimpl->audio_codec_context->frame_size;
 
     while (av_audio_fifo_size(pimpl->fifo) >= frame_size) {
         AVFrame* frame = av_frame_alloc();
