@@ -388,6 +388,14 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
             throw std::runtime_error("swr option configuration failed; " + ffmpeg_error_string(ret));
         }
 
+        ret = swr_init(pimpl->swr_context);
+        if (ret < 0) {
+            av_packet_free(&pimpl->out_packet);
+            avformat_free_context(pimpl->format_out_context);
+            spdlog::critical("swr initialization failed; {}", ffmpeg_error_string(ret));
+            throw std::runtime_error("swr initialization failed; " + ffmpeg_error_string(ret));
+        }
+
         spdlog::info("audio encoder initialized");
         pimpl->audio_initialized = true;
     }
