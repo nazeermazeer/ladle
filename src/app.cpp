@@ -378,7 +378,7 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
 
         int ret = swr_alloc_set_opts2(
             &pimpl->swr_context, &pimpl->audio_codec_context->ch_layout, pimpl->audio_codec_context->sample_fmt, 
-            pimpl->out_codec_context->sample_rate, &ch_layout, 
+            pimpl->audio_codec_context->sample_rate, &ch_layout, 
             input_fmt, sample_rate, 0, nullptr
         );  
         if (ret < 0) {
