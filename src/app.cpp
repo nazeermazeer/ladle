@@ -213,8 +213,8 @@ App::App(bool capture) {
     if (ret < 0) {
         av_packet_free(&pimpl->out_packet);
         avformat_free_context(pimpl->format_out_context);
-        spdlog::critical("swr option configuration failed");
-        throw std::runtime_error("swr option configuration failed");
+        spdlog::critical("swr option configuration failed; {}", ffmpeg_error_string(ret));
+        throw std::runtime_error("swr option configuration failed; " + ffmpeg_error_string(ret));
     }  
 }
 
