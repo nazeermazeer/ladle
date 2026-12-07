@@ -533,11 +533,49 @@ void App::finish() {
         if (ret < 0) {
             av_frame_free(&pimpl->out_frame);
             av_packet_unref(pimpl->out_packet);
-            spdlog::error("last write frame failed; {}", ffmpeg_error_string(ret));
+            spdlog::error("last video write frame failed; {}", ffmpeg_error_string(ret));
             break;
         }
 
         av_packet_unref(pimpl->out_packet);
+    }
+
+    ret = avcodec_send_frame(pimpl->audio_codec_context, nullptr);
+    if (ret == AVERROR_EOF) {
+        spdlog::warn("audio encoder was already flushed during finalization");
+        av_packet_unref(pimpl->audio_packet);
+        return;
+    } else if (ret < 0) {
+        av_packet_unref(pimpl->audio_packet);
+        spdlog::error("frame flush failed; {}", ffmpeg_error_string(ret));
+        return;
+    }
+
+    while (true) {
+        ret = avcodec_receive_packet(pimpl->audio_codec_context, pimpl->audio_packet);
+        if (ret == AVERROR(EAGAIN)) {
+            continue;
+        } else if (ret == AVERROR_EOF) {
+            av_packet_unref(pimpl->audio_packet);
+            break;
+        } else if (ret < 0) {
+            av_packet_unref(pimpl->audio_packet);
+            spdlog::error("audio packet flush recieve failed; {}", ffmpeg_error_string(ret));
+            break;
+        }
+
+
+        av_packet_rescale_ts(pimpl->audio_packet, pimpl->audio_codec_context->time_base, pimpl->out_audio_stream->time_base);
+        pimpl->audio_packet->stream_index = pimpl->out_audio_stream->index;
+
+        ret = av_interleaved_write_frame(pimpl->format_out_context, pimpl->audio_packet);
+        if (ret < 0) {
+            av_packet_unref(pimpl->audio_packet);
+            spdlog::error("last audio flush write frame failed; {}", ffmpeg_error_string(ret));
+            break;
+        }
+
+        av_packet_unref(pimpl->audio_packet);
     }
 
     ret = av_interleaved_write_frame(pimpl->format_out_context, nullptr);
@@ -558,6 +596,7 @@ App::~App() {
     avformat_free_context(pimpl->format_out_context);
     avcodec_free_context(&pimpl->out_codec_context);
     av_packet_free(&pimpl->out_packet);
+    av_packet_free(&pimpl->audio_packet);
 }
 
 
