@@ -208,7 +208,7 @@ App::App(bool capture) {
     }  
 }
 
-void App::initialize(int width, int height) {
+void App::initialize_video(int width, int height) {
     int ret;
     pimpl->out_codec_context->width = width;
     pimpl->out_codec_context->height = height;
@@ -277,7 +277,7 @@ void App::initialize(int width, int height) {
 
 void App::encode_video(uint8_t* address, int bytesPerRow, int width, int height, int64_t time) {
     if (!pimpl->video_initialized) {
-        initialize(width, height);
+        initialize_video(width, height);
         double bits_per_pixel = 0.08;
         double fps = 60.0;
         int64_t bitrate = width * height * fps * bits_per_pixel;
