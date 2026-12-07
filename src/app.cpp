@@ -462,12 +462,11 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
         if (ret < 0) {
             spdlog::error("audio frame send failed; {}", ffmpeg_error_string(ret));
         } else {
-
             AVPacket* pkt = av_packet_alloc();
             while (true) {
                 ret = avcodec_receive_packet(pimpl->audio_codec_context, pkt);
                 if (ret == AVERROR(EAGAIN)) {
-                    continue;
+                    break;
                 }
                 if (ret < 0) {
                     av_packet_unref(pkt);
