@@ -1,3 +1,4 @@
+#include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -457,19 +458,40 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
         frame->pts = pimpl->audio_pts;
         pimpl->audio_pts += frame_size;
 
-        if (avcodec_send_frame(pimpl->audio_codec_context, frame) >= 0) {
+        ret = avcodec_send_frame(pimpl->audio_codec_context, frame);
+        if (ret < 0) {
+            spdlog::error("audio frame send failed; {}", ffmpeg_error_string(ret));
+        } else {
+
             AVPacket* pkt = av_packet_alloc();
-            while (avcodec_receive_packet(pimpl->audio_codec_context, pkt) >= 0) {
+            while (true) {
+                ret = avcodec_receive_packet(pimpl->audio_codec_context, pkt);
+                if (ret == AVERROR(EAGAIN)) {
+                    continue;
+                }
+                if (ret < 0) {
+                    av_packet_unref(pkt);
+                    spdlog::error("cannot recieve audio packet; {}", ffmpeg_error_string(ret));
+                    break;
+                }
+
                 av_packet_rescale_ts(pkt, pimpl->audio_codec_context->time_base, pimpl->audio_stream->time_base);
                 pkt->stream_index = pimpl->audio_stream->index;
-
                 std::lock_guard<std::mutex> lock(pimpl->mux_mutex);
-                av_interleaved_write_frame(pimpl->format_out_context, pkt);
+
+                ret = av_interleaved_write_frame(pimpl->format_out_context, pkt);
+                if (ret < 0) {
+                    av_packet_unref(pkt);
+                    spdlog::error("cannot recieve audio packet; {}", ffmpeg_error_string(ret));
+                    break;
+                }
                 av_packet_unref(pkt);
             }
+            
+
             av_packet_free(&pkt);
+            av_frame_free(&frame);
         }
-        av_frame_free(&frame);
     }
 }
 
