@@ -143,12 +143,12 @@ App::App(bool capture) {
 
     pimpl->audio_codec = avcodec_find_encoder(AV_CODEC_ID_AAC);
     pimpl->audio_stream = avformat_new_stream(pimpl->format_out_context, pimpl->audio_codec);
-    pimpl->audio_stream->time_base = pimpl->audio_codec_context->time_base;
 
     pimpl->audio_codec_context->sample_rate = 48000;
     pimpl->audio_codec_context->sample_fmt = AV_SAMPLE_FMT_FLTP;
     pimpl->audio_codec_context->bit_rate = 128000;
     pimpl->audio_codec_context->time_base = AVRational{1, 48000};
+    pimpl->audio_stream->time_base = pimpl->audio_codec_context->time_base;
 
     if (pimpl->format_out_context->oformat->flags & AVFMT_GLOBALHEADER) {
         pimpl->audio_codec_context->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
@@ -354,6 +354,8 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
         spdlog::warn("video encoder not yet initialized for audio muxing");
         return;
     }
+
+    int in_samples = (int)CMSampleBufferGetNumSamples(buffer);
     if (!pimpl->audio_initialized) {
         pimpl->swr_context = nullptr;
         AVChannelLayout ch_layout = AV_CHANNEL_LAYOUT_STEREO;
@@ -396,6 +398,8 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
             throw std::runtime_error("swr initialization failed; " + ffmpeg_error_string(ret));
         }
 
+        pimpl->fifo = av_audio_fifo_alloc(pimpl->audio_codec_context->sample_fmt, pimpl->audio_codec_context->ch_layout.nb_channels, in_samples);
+
         spdlog::info("audio encoder initialized");
         pimpl->audio_initialized = true;
     }
@@ -406,8 +410,6 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
 
     CMTime pts = CMSampleBufferGetPresentationTimeStamp(buffer);
     int ret;
-
-    int in_samples = (int)CMSampleBufferGetNumSamples(buffer);
 
     const uint8_t* in_data[2] = {
         (const uint8_t*)abl->mBuffers[0].mData,
@@ -421,7 +423,6 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
     );
 
     int out_samples = swr_convert(pimpl->swr_context, converted_data, in_samples, in_data, in_samples);
-    pimpl->fifo = av_audio_fifo_alloc(pimpl->audio_codec_context->sample_fmt, pimpl->audio_codec_context->ch_layout.nb_channels, in_samples);
 
     ret = av_audio_fifo_realloc(pimpl->fifo, av_audio_fifo_size(pimpl->fifo) + out_samples);
     if (ret < 0) {
@@ -458,9 +459,9 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
 
         if (avcodec_send_frame(pimpl->audio_codec_context, frame) >= 0) {
             AVPacket* pkt = av_packet_alloc();
-            while (avcodec_receive_packet(pimpl->out_codec_context, pkt) >= 0) {
-                av_packet_rescale_ts(pkt, pimpl->audio_codec_context->time_base, pimpl->audio_codec_context->time_base);
-                pkt->stream_index = pimpl->out_audio_stream->index;
+            while (avcodec_receive_packet(pimpl->audio_codec_context, pkt) >= 0) {
+                av_packet_rescale_ts(pkt, pimpl->audio_codec_context->time_base, pimpl->audio_stream->time_base);
+                pkt->stream_index = pimpl->audio_stream->index;
 
                 std::lock_guard<std::mutex> lock(pimpl->mux_mutex);
                 av_interleaved_write_frame(pimpl->format_out_context, pkt);
