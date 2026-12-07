@@ -462,33 +462,35 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
         if (ret < 0) {
             spdlog::error("audio frame send failed; {}", ffmpeg_error_string(ret));
         } else {
-            AVPacket* pkt = av_packet_alloc();
+            pimpl->audio_packet = av_packet_alloc();
+            if (!pimpl->audio_packet) {
+                spdlog::critical("audio packet allocation failed");
+                throw std::runtime_error("audio packet allocation failed");
+            }
             while (true) {
-                ret = avcodec_receive_packet(pimpl->audio_codec_context, pkt);
+                ret = avcodec_receive_packet(pimpl->audio_codec_context, pimpl->audio_packet);
                 if (ret == AVERROR(EAGAIN)) {
                     break;
                 }
                 if (ret < 0) {
-                    av_packet_unref(pkt);
+                    av_packet_unref(pimpl->audio_packet);
                     spdlog::error("cannot recieve audio packet; {}", ffmpeg_error_string(ret));
                     break;
                 }
 
-                av_packet_rescale_ts(pkt, pimpl->audio_codec_context->time_base, pimpl->audio_stream->time_base);
-                pkt->stream_index = pimpl->audio_stream->index;
+                av_packet_rescale_ts(pimpl->audio_packet, pimpl->audio_codec_context->time_base, pimpl->audio_stream->time_base);
+                pimpl->audio_packet->stream_index = pimpl->audio_stream->index;
                 std::lock_guard<std::mutex> lock(pimpl->mux_mutex);
 
-                ret = av_interleaved_write_frame(pimpl->format_out_context, pkt);
+                ret = av_interleaved_write_frame(pimpl->format_out_context, pimpl->audio_packet);
                 if (ret < 0) {
-                    av_packet_unref(pkt);
+                    av_packet_unref(pimpl->audio_packet);
                     spdlog::error("cannot recieve audio packet; {}", ffmpeg_error_string(ret));
                     break;
                 }
-                av_packet_unref(pkt);
+                av_packet_unref(pimpl->audio_packet);
             }
             
-
-            av_packet_free(&pkt);
             av_frame_free(&frame);
         }
     }
@@ -565,8 +567,8 @@ void App::finish() {
         }
 
 
-        av_packet_rescale_ts(pimpl->audio_packet, pimpl->audio_codec_context->time_base, pimpl->out_audio_stream->time_base);
-        pimpl->audio_packet->stream_index = pimpl->out_audio_stream->index;
+        av_packet_rescale_ts(pimpl->audio_packet, pimpl->audio_codec_context->time_base, pimpl->audio_stream->time_base);
+        pimpl->audio_packet->stream_index = pimpl->audio_stream->index;
 
         ret = av_interleaved_write_frame(pimpl->format_out_context, pimpl->audio_packet);
         if (ret < 0) {
