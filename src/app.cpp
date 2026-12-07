@@ -515,7 +515,7 @@ void App::finish() {
     while (true) {
         ret = avcodec_receive_packet(pimpl->out_codec_context, pimpl->out_packet);
         if (ret == AVERROR(EAGAIN)) {
-            continue;
+            break;
         } else if (ret == AVERROR_EOF) {
             av_frame_free(&pimpl->out_frame);
             av_packet_unref(pimpl->out_packet);
@@ -556,7 +556,7 @@ void App::finish() {
     while (true) {
         ret = avcodec_receive_packet(pimpl->audio_codec_context, pimpl->audio_packet);
         if (ret == AVERROR(EAGAIN)) {
-            continue;
+            break;
         } else if (ret == AVERROR_EOF) {
             av_packet_unref(pimpl->audio_packet);
             break;
