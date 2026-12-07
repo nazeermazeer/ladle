@@ -275,6 +275,54 @@ void App::initialize_video(int width, int height) {
     spdlog::info("encoder initialized: width={}, height={}", width, height);
 }
 
+void App::initialize_audio(CMSampleBufferRef buffer, int samples) {
+    pimpl->swr_context = nullptr;
+        AVChannelLayout ch_layout = AV_CHANNEL_LAYOUT_STEREO;
+
+        CMFormatDescriptionRef format = CMSampleBufferGetFormatDescription(buffer);
+        const AudioStreamBasicDescription* asbd = CMAudioFormatDescriptionGetStreamBasicDescription((CMAudioFormatDescriptionRef)format);
+        int sample_rate = asbd->mSampleRate;
+        int input_channels = asbd->mChannelsPerFrame;
+        AVChannelLayout input_layout;
+        av_channel_layout_default(&input_layout, input_channels);
+
+        AVSampleFormat input_fmt;
+        bool non_interleaved = (asbd->mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0;
+        if ((asbd->mFormatFlags & kAudioFormatFlagIsFloat) && asbd->mBitsPerChannel == 32) {
+            input_fmt = non_interleaved ? AV_SAMPLE_FMT_FLTP : AV_SAMPLE_FMT_FLT;
+        } else if ((asbd->mFormatFlags & kAudioFormatFlagIsSignedInteger) && asbd->mBitsPerChannel == 16) {
+            input_fmt = non_interleaved ? AV_SAMPLE_FMT_S16P : AV_SAMPLE_FMT_S16;
+        } else {
+            spdlog::error("unsupported input format");
+            return;
+        }
+
+        int ret = swr_alloc_set_opts2(
+            &pimpl->swr_context, &pimpl->audio_codec_context->ch_layout, pimpl->audio_codec_context->sample_fmt, 
+            pimpl->audio_codec_context->sample_rate, &ch_layout, 
+            input_fmt, sample_rate, 0, nullptr
+        );  
+        if (ret < 0) {
+            av_packet_free(&pimpl->out_packet);
+            avformat_free_context(pimpl->format_out_context);
+            spdlog::critical("swr option configuration failed; {}", ffmpeg_error_string(ret));
+            throw std::runtime_error("swr option configuration failed; " + ffmpeg_error_string(ret));
+        }
+
+        ret = swr_init(pimpl->swr_context);
+        if (ret < 0) {
+            av_packet_free(&pimpl->out_packet);
+            avformat_free_context(pimpl->format_out_context);
+            spdlog::critical("swr initialization failed; {}", ffmpeg_error_string(ret));
+            throw std::runtime_error("swr initialization failed; " + ffmpeg_error_string(ret));
+        }
+
+        pimpl->fifo = av_audio_fifo_alloc(pimpl->audio_codec_context->sample_fmt, pimpl->audio_codec_context->ch_layout.nb_channels, samples);
+
+        spdlog::info("audio encoder initialized");
+        pimpl->audio_initialized = true;
+}
+
 void App::encode_video(uint8_t* address, int bytesPerRow, int width, int height, int64_t time) {
     if (!pimpl->video_initialized) {
         initialize_video(width, height);
@@ -358,51 +406,7 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
 
     int in_samples = (int)CMSampleBufferGetNumSamples(buffer);
     if (!pimpl->audio_initialized) {
-        pimpl->swr_context = nullptr;
-        AVChannelLayout ch_layout = AV_CHANNEL_LAYOUT_STEREO;
-
-        CMFormatDescriptionRef format = CMSampleBufferGetFormatDescription(buffer);
-        const AudioStreamBasicDescription* asbd = CMAudioFormatDescriptionGetStreamBasicDescription((CMAudioFormatDescriptionRef)format);
-        int sample_rate = asbd->mSampleRate;
-        int input_channels = asbd->mChannelsPerFrame;
-        AVChannelLayout input_layout;
-        av_channel_layout_default(&input_layout, input_channels);
-
-        AVSampleFormat input_fmt;
-        bool non_interleaved = (asbd->mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0;
-        if ((asbd->mFormatFlags & kAudioFormatFlagIsFloat) && asbd->mBitsPerChannel == 32) {
-            input_fmt = non_interleaved ? AV_SAMPLE_FMT_FLTP : AV_SAMPLE_FMT_FLT;
-        } else if ((asbd->mFormatFlags & kAudioFormatFlagIsSignedInteger) && asbd->mBitsPerChannel == 16) {
-            input_fmt = non_interleaved ? AV_SAMPLE_FMT_S16P : AV_SAMPLE_FMT_S16;
-        } else {
-            spdlog::error("unsupported input format");
-            return;
-        }
-
-        int ret = swr_alloc_set_opts2(
-            &pimpl->swr_context, &pimpl->audio_codec_context->ch_layout, pimpl->audio_codec_context->sample_fmt, 
-            pimpl->audio_codec_context->sample_rate, &ch_layout, 
-            input_fmt, sample_rate, 0, nullptr
-        );  
-        if (ret < 0) {
-            av_packet_free(&pimpl->out_packet);
-            avformat_free_context(pimpl->format_out_context);
-            spdlog::critical("swr option configuration failed; {}", ffmpeg_error_string(ret));
-            throw std::runtime_error("swr option configuration failed; " + ffmpeg_error_string(ret));
-        }
-
-        ret = swr_init(pimpl->swr_context);
-        if (ret < 0) {
-            av_packet_free(&pimpl->out_packet);
-            avformat_free_context(pimpl->format_out_context);
-            spdlog::critical("swr initialization failed; {}", ffmpeg_error_string(ret));
-            throw std::runtime_error("swr initialization failed; " + ffmpeg_error_string(ret));
-        }
-
-        pimpl->fifo = av_audio_fifo_alloc(pimpl->audio_codec_context->sample_fmt, pimpl->audio_codec_context->ch_layout.nb_channels, in_samples);
-
-        spdlog::info("audio encoder initialized");
-        pimpl->audio_initialized = true;
+        initialize_audio(buffer, in_samples);
     }
 
     if (!CMSampleBufferDataIsReady(buffer)) {

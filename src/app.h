@@ -13,6 +13,7 @@ public:
     ~App();
 
     void initialize_video(int width, int height);
+    void initialize_audio(CMSampleBufferRef buffer, int samples);
     void capture();
     void finish();
     void encode_video(uint8_t* address, int bytesPerRow, int width, int height, int64_t time);
