@@ -1,7 +1,12 @@
+#include "spdlog/common.h"
+#include "spdlog/logger.h"
+#include "spdlog/sinks/basic_file_sink.h"
+#include "spdlog/sinks/stdout_color_sinks.h"
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <unistd.h>
 #include <Carbon/Carbon.h>
@@ -607,7 +612,16 @@ App::~App() {
 
 
 int main() {
-    spdlog::set_pattern("\033[2m%Y-%m-%d %H:%M:%S.%e\033[22m [%^%l%$] %v");
+    auto log_console_sink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
+    log_console_sink->set_pattern("\033[2m%Y-%m-%d %H:%M:%S.%e\033[22m [%^%l%$] %v");
+
+    auto log_file_sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>("app.log", true);
+    log_file_sink->set_level(spdlog::level::info);
+    log_file_sink->set_pattern("%Y-%m-%d %H:%M:%S.%e [%^%l%$] %v");
+
+    std::shared_ptr<spdlog::logger> logger = std::make_shared<spdlog::logger>("my_logger", spdlog::sinks_init_list{log_console_sink, log_file_sink});
+    spdlog::set_default_logger(logger);
+
     av_log_set_level(AV_LOG_WARNING);
     av_log_set_callback(ffmpeg_callback);
     spdlog::info("application started");
