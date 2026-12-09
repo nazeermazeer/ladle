@@ -322,6 +322,14 @@ void App::initialize_audio(CMSampleBufferRef buffer, int samples) {
             throw std::runtime_error("swr initialization failed; " + ffmpeg_error_string(ret));
         }
 
+        pimpl->audio_packet = av_packet_alloc();
+        if (!pimpl->audio_packet) {
+            av_packet_free(&pimpl->out_packet);
+            avformat_free_context(pimpl->format_out_context);
+            spdlog::critical("out packet allocation failed");
+            throw std::runtime_error("out packet allocation failed");
+        }
+
         pimpl->fifo = av_audio_fifo_alloc(pimpl->audio_codec_context->sample_fmt, pimpl->audio_codec_context->ch_layout.nb_channels, samples);
 
         spdlog::info("audio encoder initialized");
@@ -602,6 +610,7 @@ App::~App() {
     avformat_free_context(pimpl->format_out_context);
     avcodec_free_context(&pimpl->out_codec_context);
     av_packet_free(&pimpl->out_packet);
+    av_packet_unref(pimpl->audio_packet);
     av_packet_free(&pimpl->audio_packet);
 }
 
