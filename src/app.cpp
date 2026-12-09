@@ -471,11 +471,6 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
         if (ret < 0) {
             spdlog::error("audio frame send failed; {}", ffmpeg_error_string(ret));
         } else {
-            pimpl->audio_packet = av_packet_alloc();
-            if (!pimpl->audio_packet) {
-                spdlog::critical("audio packet allocation failed");
-                throw std::runtime_error("audio packet allocation failed");
-            }
             while (true) {
                 ret = avcodec_receive_packet(pimpl->audio_codec_context, pimpl->audio_packet);
                 if (ret == AVERROR(EAGAIN)) {
