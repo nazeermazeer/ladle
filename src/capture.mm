@@ -172,6 +172,8 @@
             CMItemCount numSamples = CMSampleBufferGetNumSamples(sampleBuffer);
             self->writer->encode_audio(sampleBuffer, audioBufferList);
         }
+
+        CFRelease(blockBuffer);
     }
 }
 
