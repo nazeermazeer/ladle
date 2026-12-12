@@ -55,7 +55,7 @@
                 config.showsCursor = YES;
                 config.queueDepth = 5;
                 config.capturesAudio = YES;
-                config.captureMicrophone = NO;
+                config.captureMicrophone = YES;
                 config.sampleRate = 48000;
                 config.channelCount = 2;
 
