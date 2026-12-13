@@ -155,7 +155,7 @@
         self->writer->encode_video(baseAddress, bytesPerRow, width, height, ptsMicroseconds);
 
         CVPixelBufferUnlockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
-    } else if (type == SCStreamOutputTypeAudio) {
+    } else if (type == SCStreamOutputTypeAudio | type == SCStreamOutputTypeMicrophone) {
         CMBlockBufferRef audioBuffer = CMSampleBufferGetDataBuffer(sampleBuffer);
         size_t len = 0;
         char *datapointer = nullptr;
@@ -184,40 +184,11 @@
 
         if (CMBlockBufferGetDataPointer(audioBuffer, 0, nullptr, &len, &datapointer) == kCMBlockBufferNoErr) {
             CMItemCount numSamples = CMSampleBufferGetNumSamples(sampleBuffer);
-            self->writer->encode_audio(sampleBuffer, audioBufferList);
-        }
-
-        CFRelease(blockBuffer);
-    } else if (type == SCStreamOutputTypeMicrophone) {
-        CMBlockBufferRef audioBuffer = CMSampleBufferGetDataBuffer(sampleBuffer);
-        size_t len = 0;
-        char *datapointer = nullptr;
-
-        CMBlockBufferRef blockBuffer = nullptr;
-        AudioBufferList abl;
-        size_t buffer_size = 0;
-        OSStatus status = CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
-            sampleBuffer, &buffer_size, &abl, sizeof(abl), nullptr, nullptr,
-            kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment, &blockBuffer
-        );
-
-        std::vector<uint8_t> audio(buffer_size);
-        auto* audioBufferList = reinterpret_cast<AudioBufferList*>(audio.data());
-        status = CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
-            sampleBuffer, nullptr, audioBufferList,
-            buffer_size, kCFAllocatorDefault, kCFAllocatorDefault,
-            kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment, &blockBuffer
-        );
-
-        if (status != noErr) {
-            spdlog::error("audio encoding stopped due to error; os error code {}", status);
-            return;
-        }
-
-
-        if (CMBlockBufferGetDataPointer(audioBuffer, 0, nullptr, &len, &datapointer) == kCMBlockBufferNoErr) {
-            CMItemCount numSamples = CMSampleBufferGetNumSamples(sampleBuffer);
-            self->writer->encode_mic(sampleBuffer, audioBufferList);
+            if (type == SCStreamOutputTypeMicrophone) {
+                self->writer->encode_mic(sampleBuffer, audioBufferList);
+            } else {
+                self->writer->encode_audio(sampleBuffer, audioBufferList);
+            }
         }
 
         CFRelease(blockBuffer);
