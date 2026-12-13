@@ -137,7 +137,7 @@ App::App(bool capture) {
         spdlog::critical("out codec retrival failed");
         throw std::runtime_error("out codec retrival failed");
     }
-       
+
     pimpl->audio_codec_context = avcodec_alloc_context3(pimpl->audio_codec);
     if (!pimpl->audio_codec_context) {
         avformat_free_context(pimpl->format_video_context);
@@ -145,16 +145,6 @@ App::App(bool capture) {
         avcodec_free_context(&pimpl->audio_codec_context);
         spdlog::critical("out codec retrival failed");
         throw std::runtime_error("out codec retrival failed");
-    }
-
-    pimpl->mic_codec_context = avcodec_alloc_context3(pimpl->mic_codec);
-    if (!pimpl->audio_codec_context) {
-        avformat_free_context(pimpl->format_video_context);
-        avcodec_free_context(&pimpl->video_codec_context);
-        avcodec_free_context(&pimpl->audio_codec_context);
-        avcodec_free_context(&pimpl->mic_codec_context);
-        spdlog::critical("mic codec retrival failed");
-        throw std::runtime_error("mic codec retrival failed");
     }
 
     pimpl->video_codec_context->pix_fmt = AV_PIX_FMT_YUV420P;
@@ -174,16 +164,28 @@ App::App(bool capture) {
 
     pimpl->mic_codec = avcodec_find_encoder(AV_CODEC_ID_AAC);
     pimpl->mic_stream = avformat_new_stream(pimpl->format_video_context, pimpl->mic_codec);
-    pimpl->mic_codec_context->sample_rate = 48000;
-    pimpl->mic_codec_context->sample_fmt = AV_SAMPLE_FMT_FLTP;
-    pimpl->mic_codec_context->bit_rate = 128000;
-    pimpl->mic_codec_context->time_base = AVRational{1, 48000};
-    pimpl->mic_stream->time_base = pimpl->mic_codec_context->time_base;
 
     // produce global headers if required
     if (pimpl->format_video_context->oformat->flags & AVFMT_GLOBALHEADER) {
         pimpl->audio_codec_context->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     }
+
+
+    pimpl->mic_codec_context = avcodec_alloc_context3(pimpl->mic_codec);
+    if (!pimpl->mic_codec_context) {
+        avformat_free_context(pimpl->format_video_context);
+        avcodec_free_context(&pimpl->video_codec_context);
+        avcodec_free_context(&pimpl->audio_codec_context);
+        avcodec_free_context(&pimpl->mic_codec_context);
+        spdlog::critical("mic codec retrival failed");
+        throw std::runtime_error("mic codec retrival failed");
+    }
+
+    pimpl->mic_codec_context->sample_rate = 48000;
+    pimpl->mic_codec_context->sample_fmt = AV_SAMPLE_FMT_FLTP;
+    pimpl->mic_codec_context->bit_rate = 128000;
+    pimpl->mic_codec_context->time_base = AVRational{1, 48000};
+    pimpl->mic_stream->time_base = pimpl->mic_codec_context->time_base;
 
     if (pimpl->format_video_context->oformat->flags & AVFMT_GLOBALHEADER) {
         pimpl->mic_codec_context->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
@@ -263,6 +265,14 @@ void App::initialize_video(int width, int height) {
         throw std::runtime_error("audio context opening failed; " + ffmpeg_error_string(ret));
     }
 
+    ret = avcodec_open2(pimpl->mic_codec_context, pimpl->mic_codec, nullptr);
+    if (ret < 0) {
+        avformat_free_context(pimpl->format_video_context);
+        avcodec_free_context(&pimpl->video_codec_context);
+        spdlog::critical("mic context opening failed; {}", ffmpeg_error_string(ret));
+        throw std::runtime_error("mic context opening failed; " + ffmpeg_error_string(ret));
+    }
+
 
     ret = avcodec_parameters_from_context(pimpl->video_stream->codecpar, pimpl->video_codec_context);
     if (ret < 0) {
@@ -280,7 +290,7 @@ void App::initialize_video(int width, int height) {
         throw std::runtime_error("could not set out audio parameters" + ffmpeg_error_string(ret));
     }
 
-    ret = avcodec_parameters_from_context(pimpl->mic_stream->codecpar, pimpl->audio_codec_context); 
+    ret = avcodec_parameters_from_context(pimpl->mic_stream->codecpar, pimpl->mic_codec_context); 
     if (ret < 0) {
         avformat_free_context(pimpl->format_video_context);
         avcodec_free_context(&pimpl->video_codec_context);
