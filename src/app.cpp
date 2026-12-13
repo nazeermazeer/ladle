@@ -41,7 +41,6 @@ struct App::impl {
     AVPacket* video_packet;
     AVFrame* video_frame;
     SwsContext* sws_context;
-    SwrContext* swr_context;
 
     AVStream* audio_stream;
     const AVCodec* audio_codec;
@@ -49,6 +48,7 @@ struct App::impl {
     AVPacket* audio_packet;
     int64_t audio_pts = 0;
     AVAudioFifo* audio_fifo = nullptr;
+    SwrContext* audio_swr_context;
 
     AVCodecContext* out_mic_context;
     AVStream* mic_stream;
@@ -56,6 +56,7 @@ struct App::impl {
     AVPacket* mic_packet;
     int64_t mic_pts = 0;
     AVAudioFifo* mic_fifo = nullptr;
+    SwrContext* mic_swr_context;
 
     std::mutex mux_mutex;
 
