@@ -158,7 +158,7 @@
         self->writer->encode_video(baseAddress, bytesPerRow, width, height, ptsMicroseconds);
 
         CVPixelBufferUnlockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
-    } else if (type == SCStreamOutputTypeAudio | type == SCStreamOutputTypeMicrophone) {
+    } else if (type == SCStreamOutputTypeAudio || type == SCStreamOutputTypeMicrophone) {
         CMBlockBufferRef audioBuffer = CMSampleBufferGetDataBuffer(sampleBuffer);
         size_t len = 0;
         char *datapointer = nullptr;
@@ -185,13 +185,11 @@
         }
 
 
-        if (CMBlockBufferGetDataPointer(audioBuffer, 0, nullptr, &len, &datapointer) == kCMBlockBufferNoErr) {
-            CMItemCount numSamples = CMSampleBufferGetNumSamples(sampleBuffer);
-            if (type == SCStreamOutputTypeMicrophone) {
-                self->writer->encode_mic(sampleBuffer, audioBufferList);
-            } else {
-                self->writer->encode_audio(sampleBuffer, audioBufferList);
-            }
+        CMItemCount numSamples = CMSampleBufferGetNumSamples(sampleBuffer);
+        if (type == SCStreamOutputTypeMicrophone) {
+            self->writer->encode_mic(sampleBuffer, audioBufferList);
+        } else {
+            self->writer->encode_audio(sampleBuffer, audioBufferList);
         }
 
         CFRelease(blockBuffer);
