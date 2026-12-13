@@ -358,7 +358,7 @@ void App::initialize_audio(CMSampleBufferRef buffer, int samples, bool mic) {
     if (mic) {
         ret = swr_alloc_set_opts2(
             &pimpl->mic_swr_context, &pimpl->mic_codec_context->ch_layout, pimpl->mic_codec_context->sample_fmt, 
-            pimpl->mic_codec_context->sample_rate, &ch_layout, 
+            pimpl->mic_codec_context->sample_rate, &input_layout, 
             input_fmt, sample_rate, 0, nullptr
         );
         if (ret < 0) {
@@ -391,7 +391,7 @@ void App::initialize_audio(CMSampleBufferRef buffer, int samples, bool mic) {
     } else {
         ret = swr_alloc_set_opts2(
             &pimpl->audio_swr_context, &pimpl->audio_codec_context->ch_layout, pimpl->audio_codec_context->sample_fmt, 
-            pimpl->audio_codec_context->sample_rate, &ch_layout, 
+            pimpl->audio_codec_context->sample_rate, &input_layout, 
             input_fmt, sample_rate, 0, nullptr
         );  
         if (ret < 0) {
