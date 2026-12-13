@@ -55,9 +55,15 @@
                 config.showsCursor = YES;
                 config.queueDepth = 5;
                 config.capturesAudio = YES;
-                config.captureMicrophone = YES;
                 config.sampleRate = 48000;
                 config.channelCount = 2;
+
+                if (@available(macos 15.0, *)) {
+                    config.captureMicrophone = YES;
+                } else {
+                    spdlog::error("microphone capture requires macOS 15.0 or later");
+                    config.captureMicrophone = NO;
+                }
 
                 NSError *err = nil;
                 self.stream = [[SCStream alloc] initWithFilter:filter configuration:config delegate:self];
@@ -77,10 +83,12 @@
                     return;
                 }
 
-                added = [self.stream addStreamOutput:self type:SCStreamOutputTypeMicrophone sampleHandlerQueue:self.queue error:&err];
-                if (!added) {
-                    spdlog::error("failed to add mic output; {}", [err.localizedDescription UTF8String]);
-                    return;
+                if (config.captureMicrophone) {
+                    added = [self.stream addStreamOutput:self type:SCStreamOutputTypeMicrophone sampleHandlerQueue:self.queue error:&err];
+                    if (!added) {
+                        spdlog::error("failed to add mic output; {}", [err.localizedDescription UTF8String]);
+                        return;
+                    }
                 }
 
                 [self.stream startCaptureWithCompletionHandler:^(NSError * _Nullable startError) {
