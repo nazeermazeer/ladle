@@ -51,6 +51,8 @@ struct App::impl {
     int64_t audio_pts = 0;
     AVAudioFifo* fifo = nullptr;
 
+    AVStream* mic_stream;
+
     std::mutex mux_mutex;
 
     bool video_initialized = false;
@@ -506,6 +508,104 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
         }
     }
 }
+
+void App::encode_mic(CMSampleBufferRef buffer, AudioBufferList* abl) {
+    if (!pimpl->video_initialized) {
+        spdlog::warn("video encoder not yet initialized for audio muxing");
+        return;
+    }
+
+    int in_samples = (int)CMSampleBufferGetNumSamples(buffer);
+    if (!pimpl->audio_initialized) {
+        initialize_audio(buffer, in_samples);
+    }
+
+    if (!CMSampleBufferDataIsReady(buffer)) {
+        return;
+    }
+
+    CMTime pts = CMSampleBufferGetPresentationTimeStamp(buffer);
+    int ret;
+
+    const uint8_t* in_data[2] = {
+        (const uint8_t*)abl->mBuffers[0].mData,
+        abl->mNumberBuffers > 1 ? (const uint8_t*)abl->mBuffers[1].mData : nullptr
+    };
+
+    uint8_t** converted_data = nullptr;
+    av_samples_alloc_array_and_samples(
+        &converted_data, nullptr, pimpl->audio_codec_context->ch_layout.nb_channels,
+        in_samples, pimpl->audio_codec_context->sample_fmt, 0
+    );
+
+    int out_samples = swr_convert(pimpl->swr_context, converted_data, in_samples, in_data, in_samples);
+
+    ret = av_audio_fifo_realloc(pimpl->fifo, av_audio_fifo_size(pimpl->fifo) + out_samples);
+    if (ret < 0) {
+        spdlog::error("error allocating first in first out audio buffer; {}", ffmpeg_error_string(ret));
+        return;
+    }
+
+    ret = av_audio_fifo_write(pimpl->fifo, (void**)converted_data, out_samples);
+    if (ret < 0) {
+        spdlog::error("error writing first in first out audio buffer; {}", ffmpeg_error_string(ret));
+        return;
+    }
+
+    av_freep(&converted_data[0]);
+    av_freep(&converted_data);
+
+    const int frame_size = pimpl->audio_codec_context->frame_size;
+
+    while (av_audio_fifo_size(pimpl->fifo) >= frame_size) {
+        AVFrame* frame = av_frame_alloc();
+        frame->nb_samples = frame_size;
+        av_channel_layout_copy(&frame->ch_layout, &pimpl->audio_codec_context->ch_layout);
+        frame->format = pimpl->audio_codec_context->sample_fmt;
+        frame->sample_rate = pimpl->audio_codec_context->sample_rate;
+        av_frame_get_buffer(frame, 0);
+
+        if (av_audio_fifo_read(pimpl->fifo, (void**)frame->data, frame_size) < frame_size) {
+            av_frame_free(&frame);
+            break;
+        }
+
+        frame->pts = pimpl->audio_pts;
+        pimpl->audio_pts += frame_size;
+
+        ret = avcodec_send_frame(pimpl->audio_codec_context, frame);
+        if (ret < 0) {
+            spdlog::error("audio frame send failed; {}", ffmpeg_error_string(ret));
+        } else {
+            while (true) {
+                ret = avcodec_receive_packet(pimpl->audio_codec_context, pimpl->audio_packet);
+                if (ret == AVERROR(EAGAIN)) {
+                    break;
+                }
+                if (ret < 0) {
+                    av_packet_unref(pimpl->audio_packet);
+                    spdlog::error("cannot recieve audio packet; {}", ffmpeg_error_string(ret));
+                    break;
+                }
+
+                av_packet_rescale_ts(pimpl->audio_packet, pimpl->audio_codec_context->time_base, pimpl->audio_stream->time_base);
+                pimpl->audio_packet->stream_index = pimpl->audio_stream->index;
+                std::lock_guard<std::mutex> lock(pimpl->mux_mutex);
+
+                ret = av_interleaved_write_frame(pimpl->format_video_context, pimpl->audio_packet);
+                if (ret < 0) {
+                    av_packet_unref(pimpl->audio_packet);
+                    spdlog::error("cannot recieve audio packet; {}", ffmpeg_error_string(ret));
+                    break;
+                }
+                av_packet_unref(pimpl->audio_packet);
+            }
+            
+            av_frame_free(&frame);
+        }
+    }
+}
+
 
 void App::finish() {
     spdlog::info("user interruption requested");
