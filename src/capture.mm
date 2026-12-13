@@ -2,6 +2,7 @@
 #include <cstddef>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 #include <spdlog/spdlog.h>
+#import <AVFoundation/AVFoundation.h>
 
 #include "capture.h"
 #include "app.h"
@@ -60,6 +61,8 @@
 
                 if (@available(macos 15.0, *)) {
                     config.captureMicrophone = YES;
+                    AVCaptureDevice *mic = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeAudio];;
+                    config.microphoneCaptureDeviceID = mic.uniqueID;
                 } else {
                     spdlog::error("microphone capture requires macOS 15.0 or later");
                     config.captureMicrophone = NO;
