@@ -48,9 +48,14 @@ struct App::impl {
     AVCodecContext* audio_codec_context;
     AVPacket* audio_packet;
     int64_t audio_pts = 0;
-    AVAudioFifo* fifo = nullptr;
+    AVAudioFifo* audio_fifo = nullptr;
 
+    AVCodecContext* out_mic_context;
     AVStream* mic_stream;
+    AVCodecContext* mic_codec_context;
+    AVPacket* mic_packet;
+    int64_t mic_pts = 0;
+    AVAudioFifo* mic_fifo = nullptr;
 
     std::mutex mux_mutex;
 
@@ -340,7 +345,7 @@ void App::initialize_audio(CMSampleBufferRef buffer, int samples) {
         throw std::runtime_error("out packet allocation failed");
     }
 
-    pimpl->fifo = av_audio_fifo_alloc(pimpl->audio_codec_context->sample_fmt, pimpl->audio_codec_context->ch_layout.nb_channels, samples);
+    pimpl->audio_fifo = av_audio_fifo_alloc(pimpl->audio_codec_context->sample_fmt, pimpl->audio_codec_context->ch_layout.nb_channels, samples);
 
     spdlog::info("audio encoder initialized");
     pimpl->audio_initialized = true;
@@ -452,13 +457,13 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
 
     int out_samples = swr_convert(pimpl->swr_context, converted_data, in_samples, in_data, in_samples);
 
-    ret = av_audio_fifo_realloc(pimpl->fifo, av_audio_fifo_size(pimpl->fifo) + out_samples);
+    ret = av_audio_fifo_realloc(pimpl->audio_fifo, av_audio_fifo_size(pimpl->audio_fifo) + out_samples);
     if (ret < 0) {
         spdlog::error("error allocating first in first out audio buffer; {}", ffmpeg_error_string(ret));
         return;
     }
 
-    ret = av_audio_fifo_write(pimpl->fifo, (void**)converted_data, out_samples);
+    ret = av_audio_fifo_write(pimpl->audio_fifo, (void**)converted_data, out_samples);
     if (ret < 0) {
         spdlog::error("error writing first in first out audio buffer; {}", ffmpeg_error_string(ret));
         return;
@@ -469,7 +474,7 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
 
     const int frame_size = pimpl->audio_codec_context->frame_size;
 
-    while (av_audio_fifo_size(pimpl->fifo) >= frame_size) {
+    while (av_audio_fifo_size(pimpl->audio_fifo) >= frame_size) {
         AVFrame* frame = av_frame_alloc();
         frame->nb_samples = frame_size;
         av_channel_layout_copy(&frame->ch_layout, &pimpl->audio_codec_context->ch_layout);
@@ -477,7 +482,7 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
         frame->sample_rate = pimpl->audio_codec_context->sample_rate;
         av_frame_get_buffer(frame, 0);
 
-        if (av_audio_fifo_read(pimpl->fifo, (void**)frame->data, frame_size) < frame_size) {
+        if (av_audio_fifo_read(pimpl->audio_fifo, (void**)frame->data, frame_size) < frame_size) {
             av_frame_free(&frame);
             break;
         }
@@ -549,13 +554,13 @@ void App::encode_mic(CMSampleBufferRef buffer, AudioBufferList* abl) {
 
     int out_samples = swr_convert(pimpl->swr_context, converted_data, in_samples, in_data, in_samples);
 
-    ret = av_audio_fifo_realloc(pimpl->fifo, av_audio_fifo_size(pimpl->fifo) + out_samples);
+    ret = av_audio_fifo_realloc(pimpl->audio_fifo, av_audio_fifo_size(pimpl->audio_fifo) + out_samples);
     if (ret < 0) {
         spdlog::error("error allocating first in first out audio buffer; {}", ffmpeg_error_string(ret));
         return;
     }
 
-    ret = av_audio_fifo_write(pimpl->fifo, (void**)converted_data, out_samples);
+    ret = av_audio_fifo_write(pimpl->audio_fifo, (void**)converted_data, out_samples);
     if (ret < 0) {
         spdlog::error("error writing first in first out audio buffer; {}", ffmpeg_error_string(ret));
         return;
@@ -566,7 +571,7 @@ void App::encode_mic(CMSampleBufferRef buffer, AudioBufferList* abl) {
 
     const int frame_size = pimpl->audio_codec_context->frame_size;
 
-    while (av_audio_fifo_size(pimpl->fifo) >= frame_size) {
+    while (av_audio_fifo_size(pimpl->audio_fifo) >= frame_size) {
         AVFrame* frame = av_frame_alloc();
         frame->nb_samples = frame_size;
         av_channel_layout_copy(&frame->ch_layout, &pimpl->audio_codec_context->ch_layout);
@@ -574,7 +579,7 @@ void App::encode_mic(CMSampleBufferRef buffer, AudioBufferList* abl) {
         frame->sample_rate = pimpl->audio_codec_context->sample_rate;
         av_frame_get_buffer(frame, 0);
 
-        if (av_audio_fifo_read(pimpl->fifo, (void**)frame->data, frame_size) < frame_size) {
+        if (av_audio_fifo_read(pimpl->audio_fifo, (void**)frame->data, frame_size) < frame_size) {
             av_frame_free(&frame);
             break;
         }
