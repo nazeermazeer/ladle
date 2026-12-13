@@ -150,12 +150,14 @@ App::App(bool capture) {
 
     pimpl->audio_codec = avcodec_find_encoder(AV_CODEC_ID_AAC);
     pimpl->audio_stream = avformat_new_stream(pimpl->format_video_context, pimpl->audio_codec);
+    pimpl->mic_stream = avformat_new_stream(pimpl->format_video_context, pimpl->audio_codec);
 
     pimpl->audio_codec_context->sample_rate = 48000;
     pimpl->audio_codec_context->sample_fmt = AV_SAMPLE_FMT_FLTP;
     pimpl->audio_codec_context->bit_rate = 128000;
     pimpl->audio_codec_context->time_base = AVRational{1, 48000};
     pimpl->audio_stream->time_base = pimpl->audio_codec_context->time_base;
+    pimpl->mic_stream->time_base = pimpl->audio_codec_context->time_base;
 
     if (pimpl->format_video_context->oformat->flags & AVFMT_GLOBALHEADER) {
         pimpl->audio_codec_context->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
@@ -250,6 +252,14 @@ void App::initialize_video(int width, int height) {
         avcodec_free_context(&pimpl->video_codec_context);
         spdlog::critical("could not set out audio parameters; {}", ffmpeg_error_string(ret));
         throw std::runtime_error("could not set out audio parameters" + ffmpeg_error_string(ret));
+    }
+
+    ret = avcodec_parameters_from_context(pimpl->mic_stream->codecpar, pimpl->audio_codec_context); 
+    if (ret < 0) {
+        avformat_free_context(pimpl->format_video_context);
+        avcodec_free_context(&pimpl->video_codec_context);
+        spdlog::critical("could not set out mic parameters; {}", ffmpeg_error_string(ret));
+        throw std::runtime_error("could not set out mic parameters" + ffmpeg_error_string(ret));
     }
 
 
@@ -588,8 +598,8 @@ void App::encode_mic(CMSampleBufferRef buffer, AudioBufferList* abl) {
                     break;
                 }
 
-                av_packet_rescale_ts(pimpl->audio_packet, pimpl->audio_codec_context->time_base, pimpl->audio_stream->time_base);
-                pimpl->audio_packet->stream_index = pimpl->audio_stream->index;
+                av_packet_rescale_ts(pimpl->audio_packet, pimpl->audio_codec_context->time_base, pimpl->mic_stream->time_base);
+                pimpl->audio_packet->stream_index = pimpl->mic_stream->index;
                 std::lock_guard<std::mutex> lock(pimpl->mux_mutex);
 
                 ret = av_interleaved_write_frame(pimpl->format_video_context, pimpl->audio_packet);
@@ -680,6 +690,9 @@ void App::finish() {
 
         av_packet_rescale_ts(pimpl->audio_packet, pimpl->audio_codec_context->time_base, pimpl->audio_stream->time_base);
         pimpl->audio_packet->stream_index = pimpl->audio_stream->index;
+
+        av_packet_rescale_ts(pimpl->audio_packet, pimpl->audio_codec_context->time_base, pimpl->mic_stream->time_base);
+        pimpl->audio_packet->stream_index = pimpl->mic_stream->index;
 
         ret = av_interleaved_write_frame(pimpl->format_video_context, pimpl->audio_packet);
         if (ret < 0) {

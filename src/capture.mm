@@ -77,6 +77,12 @@
                     return;
                 }
 
+                added = [self.stream addStreamOutput:self type:SCStreamOutputTypeMicrophone sampleHandlerQueue:self.queue error:&err];
+                if (!added) {
+                    spdlog::error("failed to add mic output; {}", [err.localizedDescription UTF8String]);
+                    return;
+                }
+
                 [self.stream startCaptureWithCompletionHandler:^(NSError * _Nullable startError) {
                     if (startError) {
                         spdlog::error("capture start failed; {}", [startError.localizedDescription UTF8String]);
