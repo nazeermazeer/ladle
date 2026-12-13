@@ -767,9 +767,6 @@ void App::finish() {
         av_packet_rescale_ts(pimpl->audio_packet, pimpl->audio_codec_context->time_base, pimpl->audio_stream->time_base);
         pimpl->audio_packet->stream_index = pimpl->audio_stream->index;
 
-        av_packet_rescale_ts(pimpl->audio_packet, pimpl->audio_codec_context->time_base, pimpl->mic_stream->time_base);
-        pimpl->audio_packet->stream_index = pimpl->mic_stream->index;
-
         ret = av_interleaved_write_frame(pimpl->format_video_context, pimpl->audio_packet);
         if (ret < 0) {
             av_packet_unref(pimpl->audio_packet);
@@ -778,6 +775,33 @@ void App::finish() {
         }
 
         av_packet_unref(pimpl->audio_packet);
+    }
+
+    while (true) {
+        ret = avcodec_receive_packet(pimpl->mic_codec_context, pimpl->mic_packet);
+        if (ret == AVERROR(EAGAIN)) {
+            break;
+        } else if (ret == AVERROR_EOF) {
+            av_packet_unref(pimpl->mic_packet);
+            break;
+        } else if (ret < 0) {
+            av_packet_unref(pimpl->mic_packet);
+            spdlog::error("mic packet flush recieve failed", ffmpeg_error_string(ret));
+            break;
+        }
+
+
+        av_packet_rescale_ts(pimpl->mic_packet, pimpl->mic_codec_context->time_base, pimpl->mic_stream->time_base);
+        pimpl->mic_packet->stream_index = pimpl->mic_stream->index;
+
+        ret = av_interleaved_write_frame(pimpl->format_video_context, pimpl->mic_packet);
+        if (ret < 0) {
+            av_packet_unref(pimpl->mic_packet);
+            spdlog::error("last audio flush write frame failed; {}", ffmpeg_error_string(ret));
+            break;
+        }
+
+        av_packet_unref(pimpl->mic_packet);
     }
 
     ret = av_interleaved_write_frame(pimpl->format_video_context, nullptr);
