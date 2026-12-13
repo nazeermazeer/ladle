@@ -176,7 +176,7 @@
 
         if (CMBlockBufferGetDataPointer(audioBuffer, 0, nullptr, &len, &datapointer) == kCMBlockBufferNoErr) {
             CMItemCount numSamples = CMSampleBufferGetNumSamples(sampleBuffer);
-            self->writer->encode_audio(sampleBuffer, audioBufferList, false);
+            self->writer->encode_audio(sampleBuffer, audioBufferList);
         }
 
         CFRelease(blockBuffer);
@@ -209,7 +209,7 @@
 
         if (CMBlockBufferGetDataPointer(audioBuffer, 0, nullptr, &len, &datapointer) == kCMBlockBufferNoErr) {
             CMItemCount numSamples = CMSampleBufferGetNumSamples(sampleBuffer);
-            self->writer->encode_audio(sampleBuffer, audioBufferList, true);
+            self->writer->encode_mic(sampleBuffer, audioBufferList);
         }
 
         CFRelease(blockBuffer);

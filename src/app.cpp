@@ -469,15 +469,15 @@ void App::encode_video(uint8_t* address, int bytesPerRow, int width, int height,
     }
 }
 
-void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl, bool mic) {
+void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
     if (!pimpl->video_initialized) {
         spdlog::warn("video encoder not yet initialized for audio muxing");
         return;
     }
 
     int in_samples = (int)CMSampleBufferGetNumSamples(buffer);
-    if ((!pimpl->audio_initialized && !mic) | !pimpl->mic_initialized && mic) {
-        initialize_audio(buffer, in_samples, mic);
+    if ((!pimpl->audio_initialized)) {
+        initialize_audio(buffer, in_samples, false);
     }
 
     if (!CMSampleBufferDataIsReady(buffer)) {
@@ -559,6 +559,103 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl, bool mic)
                     break;
                 }
                 av_packet_unref(pimpl->audio_packet);
+            }
+            
+            av_frame_free(&frame);
+        }
+    }
+}
+
+void App::encode_mic(CMSampleBufferRef buffer, AudioBufferList* abl) {
+    if (!pimpl->video_initialized) {
+        spdlog::warn("video encoder not yet initialized for mic muxing");
+        return;
+    }
+
+    int in_samples = (int)CMSampleBufferGetNumSamples(buffer);
+    if ((!pimpl->mic_initialized)) {
+        initialize_audio(buffer, in_samples, true);
+    }
+
+    if (!CMSampleBufferDataIsReady(buffer)) {
+        return;
+    }
+
+    CMTime pts = CMSampleBufferGetPresentationTimeStamp(buffer);
+    int ret;
+
+    const uint8_t* in_data[2] = {
+        (const uint8_t*)abl->mBuffers[0].mData,
+        abl->mNumberBuffers > 1 ? (const uint8_t*)abl->mBuffers[1].mData : nullptr
+    };
+
+    uint8_t** converted_data = nullptr;
+    av_samples_alloc_array_and_samples(
+        &converted_data, nullptr, pimpl->mic_codec_context->ch_layout.nb_channels,
+        in_samples, pimpl->mic_codec_context->sample_fmt, 0
+    );
+
+    int out_samples = swr_convert(pimpl->mic_swr_context, converted_data, in_samples, in_data, in_samples);
+
+    ret = av_audio_fifo_realloc(pimpl->mic_fifo, av_audio_fifo_size(pimpl->mic_fifo) + out_samples);
+    if (ret < 0) {
+        spdlog::error("error allocating first in first out mic buffer; {}", ffmpeg_error_string(ret));
+        return;
+    }
+
+    ret = av_audio_fifo_write(pimpl->mic_fifo, (void**)converted_data, out_samples);
+    if (ret < 0) {
+        spdlog::error("error writing first in first out mic buffer; {}", ffmpeg_error_string(ret));
+        return;
+    }
+
+    av_freep(&converted_data[0]);
+    av_freep(&converted_data);
+
+    const int frame_size = pimpl->mic_codec_context->frame_size;
+
+    while (av_audio_fifo_size(pimpl->mic_fifo) >= frame_size) {
+        AVFrame* frame = av_frame_alloc();
+        frame->nb_samples = frame_size;
+        av_channel_layout_copy(&frame->ch_layout, &pimpl->mic_codec_context->ch_layout);
+        frame->format = pimpl->mic_codec_context->sample_fmt;
+        frame->sample_rate = pimpl->mic_codec_context->sample_rate;
+        av_frame_get_buffer(frame, 0);
+
+        if (av_audio_fifo_read(pimpl->mic_fifo, (void**)frame->data, frame_size) < frame_size) {
+            av_frame_free(&frame);
+            break;
+        }
+
+        frame->pts = pimpl->mic_pts;
+        pimpl->mic_pts += frame_size;
+
+        ret = avcodec_send_frame(pimpl->mic_codec_context, frame);
+        if (ret < 0) {
+            spdlog::error("mic frame send failed; {}", ffmpeg_error_string(ret));
+        } else {
+            while (true) {
+                ret = avcodec_receive_packet(pimpl->mic_codec_context, pimpl->mic_packet);
+                if (ret == AVERROR(EAGAIN)) {
+                    break;
+                }
+                if (ret < 0) {
+                    av_packet_unref(pimpl->mic_packet);
+                    spdlog::error("cannot recieve mic packet; {}", ffmpeg_error_string(ret));
+                    break;
+                }
+
+                av_packet_rescale_ts(pimpl->mic_packet, pimpl->mic_codec_context->time_base, pimpl->mic_stream->time_base);
+                pimpl->mic_packet->stream_index = pimpl->mic_stream->index;
+                std::lock_guard<std::mutex> lock(pimpl->mux_mutex);
+
+                ret = av_interleaved_write_frame(pimpl->format_video_context, pimpl->mic_packet);
+                if (ret < 0) {
+                    av_packet_unref(pimpl->mic_packet);
+                    spdlog::error("cannot recieve mic packet; {}", ffmpeg_error_string(ret));
+                    break;
+                }
+                av_packet_unref(pimpl->mic_packet);
             }
             
             av_frame_free(&frame);
