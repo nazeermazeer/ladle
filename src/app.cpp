@@ -43,7 +43,6 @@ struct App::impl {
     SwsContext* sws_context;
     SwrContext* swr_context;
 
-    AVCodecContext* out_audio_context;
     AVStream* audio_stream;
     const AVCodec* audio_codec;
     AVCodecContext* audio_codec_context;
