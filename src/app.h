@@ -13,12 +13,11 @@ public:
     ~App();
 
     void initialize_video(int width, int height);
-    void initialize_audio(CMSampleBufferRef buffer, int samples);
+    void initialize_audio(CMSampleBufferRef buffer, int samples, bool mic);
     void capture();
     void finish();
     void encode_video(uint8_t* address, int bytesPerRow, int width, int height, int64_t time);
-    void encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl);
-    void encode_mic(CMSampleBufferRef buffer, AudioBufferList* abl);
+    void encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl, bool mic);
 
 private:
     std::string ffmpeg_error_string(int errnum);

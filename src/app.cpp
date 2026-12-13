@@ -297,9 +297,14 @@ void App::initialize_video(int width, int height) {
     spdlog::info("encoder initialized: width={}, height={}", width, height);
 }
 
-void App::initialize_audio(CMSampleBufferRef buffer, int samples) {
-    pimpl->swr_context = nullptr;
+void App::initialize_audio(CMSampleBufferRef buffer, int samples, bool mic) {
     AVChannelLayout ch_layout = AV_CHANNEL_LAYOUT_STEREO;
+
+    if (mic) {
+        pimpl->mic_swr_context = nullptr;
+    } else {
+        pimpl->audio_swr_context = nullptr;
+    }
 
     CMFormatDescriptionRef format = CMSampleBufferGetFormatDescription(buffer);
     const AudioStreamBasicDescription* asbd = CMAudioFormatDescriptionGetStreamBasicDescription((CMAudioFormatDescriptionRef)format);
@@ -319,38 +324,74 @@ void App::initialize_audio(CMSampleBufferRef buffer, int samples) {
         return;
     }
 
-    int ret = swr_alloc_set_opts2(
-        &pimpl->swr_context, &pimpl->audio_codec_context->ch_layout, pimpl->audio_codec_context->sample_fmt, 
-        pimpl->audio_codec_context->sample_rate, &ch_layout, 
-        input_fmt, sample_rate, 0, nullptr
-    );  
-    if (ret < 0) {
-        av_packet_free(&pimpl->video_packet);
-        avformat_free_context(pimpl->format_video_context);
-        spdlog::critical("swr option configuration failed; {}", ffmpeg_error_string(ret));
-        throw std::runtime_error("swr option configuration failed; " + ffmpeg_error_string(ret));
+    int ret;
+    if (mic) {
+        ret = swr_alloc_set_opts2(
+            &pimpl->mic_swr_context, &pimpl->mic_codec_context->ch_layout, pimpl->mic_codec_context->sample_fmt, 
+            pimpl->mic_codec_context->sample_rate, &ch_layout, 
+            input_fmt, sample_rate, 0, nullptr
+        );
+        if (ret < 0) {
+            av_packet_free(&pimpl->video_packet);
+            avformat_free_context(pimpl->format_video_context);
+            spdlog::critical("mic swr option configuration failed; {}", ffmpeg_error_string(ret));
+            throw std::runtime_error("mic swr option configuration failed; " + ffmpeg_error_string(ret));
+        }
+
+        ret = swr_init(pimpl->mic_swr_context);
+        if (ret < 0) {
+            av_packet_free(&pimpl->video_packet);
+            avformat_free_context(pimpl->format_video_context);
+            spdlog::critical("mic swr initialization failed; {}", ffmpeg_error_string(ret));
+            throw std::runtime_error("mic swr initialization failed; " + ffmpeg_error_string(ret));
+        }
+
+        pimpl->mic_packet = av_packet_alloc();
+        if (!pimpl->mic_packet) {
+            av_packet_free(&pimpl->video_packet);
+            avformat_free_context(pimpl->format_video_context);
+            spdlog::critical("mic packet allocation failed");
+            throw std::runtime_error("mic packet allocation failed");
+        }
+
+        pimpl->mic_fifo = av_audio_fifo_alloc(pimpl->mic_codec_context->sample_fmt, pimpl->mic_codec_context->ch_layout.nb_channels, samples);
+
+        spdlog::info("mic encoder initialized");
+        pimpl->mic_initialized = true;
+    } else {
+        ret = swr_alloc_set_opts2(
+            &pimpl->audio_swr_context, &pimpl->audio_codec_context->ch_layout, pimpl->audio_codec_context->sample_fmt, 
+            pimpl->audio_codec_context->sample_rate, &ch_layout, 
+            input_fmt, sample_rate, 0, nullptr
+        );  
+        if (ret < 0) {
+            av_packet_free(&pimpl->video_packet);
+            avformat_free_context(pimpl->format_video_context);
+            spdlog::critical("audio swr option configuration failed; {}", ffmpeg_error_string(ret));
+            throw std::runtime_error("audio swr option configuration failed; " + ffmpeg_error_string(ret));
+        }
+
+        ret = swr_init(pimpl->audio_swr_context);
+        if (ret < 0) {
+            av_packet_free(&pimpl->video_packet);
+            avformat_free_context(pimpl->format_video_context);
+            spdlog::critical("audio swr initialization failed; {}", ffmpeg_error_string(ret));
+            throw std::runtime_error("audio swr initialization failed; " + ffmpeg_error_string(ret));
+        }
+
+        pimpl->audio_packet = av_packet_alloc();
+        if (!pimpl->audio_packet) {
+            av_packet_free(&pimpl->video_packet);
+            avformat_free_context(pimpl->format_video_context);
+            spdlog::critical("audio packet allocation failed");
+            throw std::runtime_error("audio packet allocation failed");
+        }
+
+        pimpl->audio_fifo = av_audio_fifo_alloc(pimpl->audio_codec_context->sample_fmt, pimpl->audio_codec_context->ch_layout.nb_channels, samples);
+
+        spdlog::info("audio encoder initialized");
+        pimpl->audio_initialized = true;
     }
-
-    ret = swr_init(pimpl->swr_context);
-    if (ret < 0) {
-        av_packet_free(&pimpl->video_packet);
-        avformat_free_context(pimpl->format_video_context);
-        spdlog::critical("swr initialization failed; {}", ffmpeg_error_string(ret));
-        throw std::runtime_error("swr initialization failed; " + ffmpeg_error_string(ret));
-    }
-
-    pimpl->audio_packet = av_packet_alloc();
-    if (!pimpl->audio_packet) {
-        av_packet_free(&pimpl->video_packet);
-        avformat_free_context(pimpl->format_video_context);
-        spdlog::critical("out packet allocation failed");
-        throw std::runtime_error("out packet allocation failed");
-    }
-
-    pimpl->audio_fifo = av_audio_fifo_alloc(pimpl->audio_codec_context->sample_fmt, pimpl->audio_codec_context->ch_layout.nb_channels, samples);
-
-    spdlog::info("audio encoder initialized");
-    pimpl->audio_initialized = true;
 }
 
 void App::encode_video(uint8_t* address, int bytesPerRow, int width, int height, int64_t time) {
@@ -428,15 +469,15 @@ void App::encode_video(uint8_t* address, int bytesPerRow, int width, int height,
     }
 }
 
-void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
+void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl, bool mic) {
     if (!pimpl->video_initialized) {
         spdlog::warn("video encoder not yet initialized for audio muxing");
         return;
     }
 
     int in_samples = (int)CMSampleBufferGetNumSamples(buffer);
-    if (!pimpl->audio_initialized) {
-        initialize_audio(buffer, in_samples);
+    if ((!pimpl->audio_initialized && !mic) | !pimpl->mic_initialized && mic) {
+        initialize_audio(buffer, in_samples, mic);
     }
 
     if (!CMSampleBufferDataIsReady(buffer)) {
@@ -457,7 +498,7 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
         in_samples, pimpl->audio_codec_context->sample_fmt, 0
     );
 
-    int out_samples = swr_convert(pimpl->swr_context, converted_data, in_samples, in_data, in_samples);
+    int out_samples = swr_convert(pimpl->audio_swr_context, converted_data, in_samples, in_data, in_samples);
 
     ret = av_audio_fifo_realloc(pimpl->audio_fifo, av_audio_fifo_size(pimpl->audio_fifo) + out_samples);
     if (ret < 0) {
