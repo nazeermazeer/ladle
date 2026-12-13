@@ -50,8 +50,8 @@ struct App::impl {
     AVAudioFifo* audio_fifo = nullptr;
     SwrContext* audio_swr_context;
 
-    AVCodecContext* out_mic_context;
     AVStream* mic_stream;
+    const AVCodec* mic_codec;
     AVCodecContext* mic_codec_context;
     AVPacket* mic_packet;
     int64_t mic_pts = 0;
@@ -147,6 +147,16 @@ App::App(bool capture) {
         throw std::runtime_error("out codec retrival failed");
     }
 
+    pimpl->mic_codec_context = avcodec_alloc_context3(pimpl->mic_codec);
+    if (!pimpl->audio_codec_context) {
+        avformat_free_context(pimpl->format_video_context);
+        avcodec_free_context(&pimpl->video_codec_context);
+        avcodec_free_context(&pimpl->audio_codec_context);
+        avcodec_free_context(&pimpl->mic_codec_context);
+        spdlog::critical("mic codec retrival failed");
+        throw std::runtime_error("mic codec retrival failed");
+    }
+
     pimpl->video_codec_context->pix_fmt = AV_PIX_FMT_YUV420P;
     pimpl->video_codec_context->time_base = AVRational{1, 60};
     pimpl->video_codec_context->framerate = AVRational{60, 1};
@@ -156,20 +166,31 @@ App::App(bool capture) {
 
     pimpl->audio_codec = avcodec_find_encoder(AV_CODEC_ID_AAC);
     pimpl->audio_stream = avformat_new_stream(pimpl->format_video_context, pimpl->audio_codec);
-    pimpl->mic_stream = avformat_new_stream(pimpl->format_video_context, pimpl->audio_codec);
-
     pimpl->audio_codec_context->sample_rate = 48000;
     pimpl->audio_codec_context->sample_fmt = AV_SAMPLE_FMT_FLTP;
     pimpl->audio_codec_context->bit_rate = 128000;
     pimpl->audio_codec_context->time_base = AVRational{1, 48000};
     pimpl->audio_stream->time_base = pimpl->audio_codec_context->time_base;
-    pimpl->mic_stream->time_base = pimpl->audio_codec_context->time_base;
 
+    pimpl->mic_codec = avcodec_find_encoder(AV_CODEC_ID_AAC);
+    pimpl->mic_stream = avformat_new_stream(pimpl->format_video_context, pimpl->mic_codec);
+    pimpl->mic_codec_context->sample_rate = 48000;
+    pimpl->mic_codec_context->sample_fmt = AV_SAMPLE_FMT_FLTP;
+    pimpl->mic_codec_context->bit_rate = 128000;
+    pimpl->mic_codec_context->time_base = AVRational{1, 48000};
+    pimpl->mic_stream->time_base = pimpl->mic_codec_context->time_base;
+
+    // produce global headers if required
     if (pimpl->format_video_context->oformat->flags & AVFMT_GLOBALHEADER) {
         pimpl->audio_codec_context->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     }
 
+    if (pimpl->format_video_context->oformat->flags & AVFMT_GLOBALHEADER) {
+        pimpl->mic_codec_context->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+    }
+
     av_channel_layout_default(&pimpl->audio_codec_context->ch_layout, 2);
+    av_channel_layout_default(&pimpl->mic_codec_context->ch_layout, 1);
 
     ret = av_opt_set(pimpl->video_codec_context->priv_data, "realtime", "1", 0);
     if (ret < 0) {
@@ -195,7 +216,6 @@ App::App(bool capture) {
         throw std::runtime_error("prio speed option configuration failed; {}" + ffmpeg_error_string(ret));
     }
 
-    // produce global headers if required
     if (pimpl->format_video_context->oformat->flags & AVFMT_GLOBALHEADER) {
         pimpl->video_codec_context->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     }
@@ -770,6 +790,8 @@ App::~App() {
     av_packet_free(&pimpl->video_packet);
     av_packet_unref(pimpl->audio_packet);
     av_packet_free(&pimpl->audio_packet);
+    av_packet_unref(pimpl->mic_packet);
+    av_packet_free(&pimpl->mic_packet);
 }
 
 
