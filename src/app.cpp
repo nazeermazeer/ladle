@@ -192,7 +192,7 @@ App::App(bool capture) {
     }
 
     av_channel_layout_default(&pimpl->audio_codec_context->ch_layout, 2);
-    av_channel_layout_default(&pimpl->mic_codec_context->ch_layout, 1);
+    av_channel_layout_default(&pimpl->mic_codec_context->ch_layout, 2);
 
     ret = av_opt_set(pimpl->video_codec_context->priv_data, "realtime", "1", 0);
     if (ret < 0) {
@@ -328,8 +328,6 @@ void App::initialize_video(int width, int height) {
 }
 
 void App::initialize_audio(CMSampleBufferRef buffer, int samples, bool mic) {
-    AVChannelLayout ch_layout = AV_CHANNEL_LAYOUT_STEREO;
-
     if (mic) {
         pimpl->mic_swr_context = nullptr;
     } else {
