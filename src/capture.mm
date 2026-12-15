@@ -20,10 +20,21 @@
         writer = app;
     }
 
-    self.queue = dispatch_queue_create(
-        "com.example.ladle.capture",
+    self.video_queue = dispatch_queue_create(
+        "com.example.ladle.capture.video",
         DISPATCH_QUEUE_SERIAL
     );
+
+    self.audio_queue = dispatch_queue_create(
+        "com.example.ladle.capture.audio",
+        DISPATCH_QUEUE_SERIAL
+    );
+
+    self.mic_queue = dispatch_queue_create(
+        "com.example.ladle.capture.mic",
+        DISPATCH_QUEUE_SERIAL
+    );
+
     return self;
 }
 
@@ -74,20 +85,20 @@
                     spdlog::error("failed to create screen capture stream");
                 }
 
-                BOOL added = [self.stream addStreamOutput:self type:SCStreamOutputTypeScreen sampleHandlerQueue:self.queue error:&err];
+                BOOL added = [self.stream addStreamOutput:self type:SCStreamOutputTypeScreen sampleHandlerQueue:self.video_queue error:&err];
                 if (!added) {
                     spdlog::error("failed to add video output; {}", [err.localizedDescription UTF8String]);
                     return;
                 }
 
-                added = [self.stream addStreamOutput:self type:SCStreamOutputTypeAudio sampleHandlerQueue:self.queue error:&err];
+                added = [self.stream addStreamOutput:self type:SCStreamOutputTypeAudio sampleHandlerQueue:self.audio_queue error:&err];
                 if (!added) {
                     spdlog::error("failed to add audio output; {}", [err.localizedDescription UTF8String]);
                     return;
                 }
 
                 if (config.captureMicrophone) {
-                    added = [self.stream addStreamOutput:self type:SCStreamOutputTypeMicrophone sampleHandlerQueue:self.queue error:&err];
+                    added = [self.stream addStreamOutput:self type:SCStreamOutputTypeMicrophone sampleHandlerQueue:self.mic_queue error:&err];
                     if (!added) {
                         spdlog::error("failed to add mic output; {}", [err.localizedDescription UTF8String]);
                         return;
@@ -109,10 +120,6 @@
 }
 
 - (void)stream:(SCStream *)stream didOutputSampleBuffer:(CMSampleBufferRef)sampleBuffer ofType:(SCStreamOutputType)type {
-    if (self.quit) {
-        return;
-    }
-
     if (!CMSampleBufferDataIsReady(sampleBuffer)) 
         return;
     
@@ -208,20 +215,41 @@
     spdlog::info("screen capture stop requested");
     self.quit = true;
     [self.stream stopCaptureWithCompletionHandler:^(NSError * _Nullable error) {
-    if (error) {
-        spdlog::error("capture stop failed; {}", [error.localizedDescription UTF8String]);
-    } else {
-        spdlog::info("capture stopped");
-    }
-    
-    self.stream = nil;
-    dispatch_async(self.queue, ^{
-        self->writer->finish();
-        if (completion) {
-            completion();
+        if (error) {
+            spdlog::error("capture stop failed; {}", [error.localizedDescription UTF8String]);
+        } else {
+            spdlog::info("capture stopped");
         }
-    });
-}];
+    
+        dispatch_group_t drained = dispatch_group_create();
+
+        dispatch_group_enter(drained);
+        dispatch_async(self.video_queue, ^{
+            dispatch_group_leave(drained);
+        });
+
+        dispatch_group_enter(drained);
+        dispatch_async(self.audio_queue, ^{
+            dispatch_group_leave(drained);
+        });
+
+        dispatch_group_enter(drained);
+        dispatch_async(self.mic_queue, ^{
+            dispatch_group_leave(drained);
+        });
+
+        dispatch_group_notify(
+            drained,
+            dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0),
+            ^{
+                self->writer->finish();
+
+                if (completion) {
+                    completion();
+                }
+            }
+        );
+    }];
 }
 
 @end
