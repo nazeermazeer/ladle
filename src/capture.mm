@@ -70,7 +70,17 @@
                 config.sampleRate = 48000;
                 config.channelCount = 2;
 
-                if (@available(macos 15.0, *)) {
+                AVAuthorizationStatus mic_perms = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
+                if (mic_perms == AVAuthorizationStatusNotDetermined) {
+                    spdlog::info("requesting microphone permissions...");
+                    [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL granted) {
+                        spdlog::info("microphone permissions granted");
+                    }];
+                }
+                if (mic_perms != AVAuthorizationStatusAuthorized) {
+                    spdlog::error("microphone permissions not authorized");
+                    config.captureMicrophone = NO;
+                } else if (@available(macos 15.0, *)) {
                     config.captureMicrophone = YES;
                     AVCaptureDevice *mic = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeAudio];;
                     config.microphoneCaptureDeviceID = mic.uniqueID;
