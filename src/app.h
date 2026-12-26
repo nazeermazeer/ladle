@@ -19,6 +19,7 @@ public:
     void encode_video(uint8_t* address, int bytesPerRow, int width, int height, int64_t time);
     void encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl);
     void encode_mic(CMSampleBufferRef buffer, AudioBufferList* abl);
+    void mix_audio();
 
 private:
     std::string ffmpeg_error_string(int errnum);

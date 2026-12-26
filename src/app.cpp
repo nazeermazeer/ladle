@@ -46,6 +46,7 @@ struct App::impl {
     const AVCodec* audio_codec;
     AVCodecContext* audio_codec_context;
     AVPacket* audio_packet;
+    AVFrame* audio_frame;
     int64_t audio_pts = 0;
     AVAudioFifo* audio_fifo = nullptr;
     SwrContext* audio_swr_context;
@@ -54,11 +55,14 @@ struct App::impl {
     const AVCodec* mic_codec;
     AVCodecContext* mic_codec_context;
     AVPacket* mic_packet;
+    AVFrame* mic_frame;
     int64_t mic_pts = 0;
     AVAudioFifo* mic_fifo = nullptr;
     SwrContext* mic_swr_context;
 
     std::mutex mux_mutex;
+    AVFrame* mixed_frame;
+    int64_t mixed_pts = 0;
 
     bool video_initialized = false;
     bool audio_initialized = false;
@@ -539,59 +543,6 @@ void App::encode_audio(CMSampleBufferRef buffer, AudioBufferList* abl) {
         spdlog::error("error writing first in first out audio buffer; {}", ffmpeg_error_string(ret));
         return;
     }
-
-    av_freep(&converted_data[0]);
-    av_freep(&converted_data);
-
-    const int frame_size = pimpl->audio_codec_context->frame_size;
-
-    while (av_audio_fifo_size(pimpl->audio_fifo) >= frame_size) {
-        AVFrame* frame = av_frame_alloc();
-        frame->nb_samples = frame_size;
-        av_channel_layout_copy(&frame->ch_layout, &pimpl->audio_codec_context->ch_layout);
-        frame->format = pimpl->audio_codec_context->sample_fmt;
-        frame->sample_rate = pimpl->audio_codec_context->sample_rate;
-        av_frame_get_buffer(frame, 0);
-
-        if (av_audio_fifo_read(pimpl->audio_fifo, (void**)frame->data, frame_size) < frame_size) {
-            av_frame_free(&frame);
-            break;
-        }
-
-        frame->pts = pimpl->audio_pts;
-        pimpl->audio_pts += frame_size;
-
-        ret = avcodec_send_frame(pimpl->audio_codec_context, frame);
-        if (ret < 0) {
-            spdlog::error("audio frame send failed; {}", ffmpeg_error_string(ret));
-        } else {
-            while (true) {
-                ret = avcodec_receive_packet(pimpl->audio_codec_context, pimpl->audio_packet);
-                if (ret == AVERROR(EAGAIN)) {
-                    break;
-                }
-                if (ret < 0) {
-                    av_packet_unref(pimpl->audio_packet);
-                    spdlog::error("cannot recieve audio packet; {}", ffmpeg_error_string(ret));
-                    break;
-                }
-
-                av_packet_rescale_ts(pimpl->audio_packet, pimpl->audio_codec_context->time_base, pimpl->audio_stream->time_base);
-                pimpl->audio_packet->stream_index = pimpl->audio_stream->index;
-                std::lock_guard<std::mutex> lock(pimpl->mux_mutex);
-
-                ret = av_interleaved_write_frame(pimpl->format_video_context, pimpl->audio_packet);
-                if (ret < 0) {
-                    av_packet_unref(pimpl->audio_packet);
-                    spdlog::error("cannot recieve audio packet; {}", ffmpeg_error_string(ret));
-                    break;
-                }
-                av_packet_unref(pimpl->audio_packet);
-            }
-            
-            av_frame_free(&frame);
-        }
-    }
 }
 
 void App::encode_mic(CMSampleBufferRef buffer, AudioBufferList* abl) {
@@ -636,60 +587,77 @@ void App::encode_mic(CMSampleBufferRef buffer, AudioBufferList* abl) {
         spdlog::error("error writing first in first out mic buffer; {}", ffmpeg_error_string(ret));
         return;
     }
+}
 
-    av_freep(&converted_data[0]);
-    av_freep(&converted_data);
+void App::mix_audio() {
+    int frame_size = pimpl->audio_codec_context->frame_size;
 
-    const int frame_size = pimpl->mic_codec_context->frame_size;
+    while (av_audio_fifo_size(pimpl->audio_fifo) >= frame_size &&
+       av_audio_fifo_size(pimpl->mic_fifo) >= frame_size) {
+    
+    pimpl->audio_frame = av_frame_alloc();
+    if (!pimpl->audio_frame) {
+        spdlog::error("unable to allocate audio frame");
+    }
 
-    while (av_audio_fifo_size(pimpl->mic_fifo) >= frame_size) {
-        AVFrame* frame = av_frame_alloc();
-        frame->nb_samples = frame_size;
-        av_channel_layout_copy(&frame->ch_layout, &pimpl->mic_codec_context->ch_layout);
-        frame->format = pimpl->mic_codec_context->sample_fmt;
-        frame->sample_rate = pimpl->mic_codec_context->sample_rate;
-        av_frame_get_buffer(frame, 0);
+    pimpl->mic_frame = av_frame_alloc();
+    if (!pimpl->mic_frame) {
+        spdlog::error("unable to allocate mic frame");
+    }
 
-        if (av_audio_fifo_read(pimpl->mic_fifo, (void**)frame->data, frame_size) < frame_size) {
-            av_frame_free(&frame);
-            break;
-        }
+    pimpl->mixed_frame = av_frame_alloc();
+    if (!pimpl->mixed_frame) {
+        spdlog::error("unable to allocate audio frame");
+    }
 
-        frame->pts = pimpl->mic_pts;
-        pimpl->mic_pts += frame_size;
+    pimpl->audio_frame->nb_samples = frame_size;
+    pimpl->audio_frame->format = AV_SAMPLE_FMT_FLTP;
+    pimpl->audio_frame->sample_rate = 48000;
+    av_channel_layout_default(&pimpl->audio_frame->ch_layout, 2);
 
-        ret = avcodec_send_frame(pimpl->mic_codec_context, frame);
-        if (ret < 0) {
-            spdlog::error("mic frame send failed; {}", ffmpeg_error_string(ret));
-        } else {
-            while (true) {
-                ret = avcodec_receive_packet(pimpl->mic_codec_context, pimpl->mic_packet);
-                if (ret == AVERROR(EAGAIN)) {
-                    break;
-                }
-                if (ret < 0) {
-                    av_packet_unref(pimpl->mic_packet);
-                    spdlog::error("cannot recieve mic packet; {}", ffmpeg_error_string(ret));
-                    break;
-                }
+    pimpl->mic_frame->nb_samples = frame_size;
+    pimpl->mic_frame->format = AV_SAMPLE_FMT_FLTP;
+    pimpl->mic_frame->sample_rate = 48000;
+    av_channel_layout_default(&pimpl->mic_frame->ch_layout, 2);
 
-                av_packet_rescale_ts(pimpl->mic_packet, pimpl->mic_codec_context->time_base, pimpl->mic_stream->time_base);
-                pimpl->mic_packet->stream_index = pimpl->mic_stream->index;
-                std::lock_guard<std::mutex> lock(pimpl->mux_mutex);
+    pimpl->mixed_frame->nb_samples = frame_size;
+    pimpl->mixed_frame->format = AV_SAMPLE_FMT_FLTP;
+    pimpl->mixed_frame->sample_rate = 48000;
+    av_channel_layout_default(&pimpl->mixed_frame->ch_layout, 2);
 
-                ret = av_interleaved_write_frame(pimpl->format_video_context, pimpl->mic_packet);
-                if (ret < 0) {
-                    av_packet_unref(pimpl->mic_packet);
-                    spdlog::error("cannot recieve mic packet; {}", ffmpeg_error_string(ret));
-                    break;
-                }
-                av_packet_unref(pimpl->mic_packet);
-            }
-            
-            av_frame_free(&frame);
+    av_audio_fifo_read(pimpl->audio_fifo, reinterpret_cast<void**>(pimpl->audio_frame->data), frame_size);
+    av_audio_fifo_read(pimpl->mic_fifo, reinterpret_cast<void**>(pimpl->mic_frame->data), frame_size);
+
+    const int channels = pimpl->mixed_frame->ch_layout.nb_channels;
+    const int samples = pimpl->mixed_frame->nb_samples;
+
+    const float system_gain = 0.75f;
+    const float mic_gain = 1.0f;
+
+    for (int channel = 0; channel < channels; ++channel) {
+        const float* system_samples = reinterpret_cast<const float*>(pimpl->audio_frame->data[channel]);
+
+        const float* mic_samples = reinterpret_cast<const float*>(pimpl->mic_frame->data[channel]);
+
+        float* mixed_samples = reinterpret_cast<float*>(pimpl->mixed_frame->data[channel]);
+
+        for (int sample = 0; sample < samples; ++sample) {
+            float value = system_gain * system_samples[sample] + mic_gain * mic_samples[sample];
+            mixed_samples[sample] = std::clamp(value, -1.0f, 1.0f);
         }
     }
 }
+
+    pimpl->mixed_frame->pts = pimpl->mixed_pts;
+    pimpl->mixed_pts += frame_size;
+
+    // encode_audio(pimpl->mixed_frame);
+
+    // av_frame_free(&system_frame);
+    // av_frame_free(&mic_frame);
+    // av_frame_free(&mixed_frame);
+}
+
 
 void App::finish() {
     spdlog::info("user interruption requested");
@@ -848,6 +816,7 @@ int main() {
 
     std::cout << "Press C to clip, or Q to quit...\n";
     while (true) {
+        main.mix_audio();
         // macOS Virtual Key Code 12 = Q
         if (CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, 12)) {
             stop(&main);
